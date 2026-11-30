@@ -328,9 +328,10 @@ are saved and copied along with the turns, and can be ticked for Save Selected.
   doesn't fit, it scrolls sideways.
 - **The page follows a reply** while you're at the bottom, but only until the beginning of
   the reply reaches the top of the window, so a long one can be read from its start; it stays
-  there when the reply ends (if Safari moves it back up by itself just then, Dialog puts it
-  back). Scroll down to the bottom yourself and it follows again. Scroll
-  up to read something earlier and it stays put until you scroll back down.
+  there when the reply ends (if Safari moves it by itself just then, Dialog puts it back). Scroll down to the bottom yourself and it follows again. Scroll
+  up to read something earlier and it stays put until you scroll back down. When several
+  reply at once, what you're reading stays where it is on the screen even while a reply above
+  it is still growing or ends.
 - **Thinking.** When a model sends its thinking, a folded **Thinking** line sits above its
   reply: click to read it. Some models send all of it, many (Claude, Gemini) a summary, and
   some (OpenAI's) none. Thinking is kept only while the page is open, and no participant ever

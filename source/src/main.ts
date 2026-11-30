@@ -168,7 +168,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.29";
+const VERSION = "2.30.2";
 
 const els = {
   transcript: byId("transcript"),
@@ -412,9 +412,10 @@ let following = true;
 let lastScrollTop = 0;
 
 /**
- * Until when a move upward isn't yours: for a moment after the conversation is drawn afresh
- * while following (you add a message, a reply ends), the browser (Safari) can still take it
- * back to where an earlier drawing left it. Touching the conversation ends this.
+ * Until when a move isn't yours: for a moment after the conversation is drawn afresh (you add
+ * a message, a reply ends), the browser (Safari) can still move it by itself, back to where an
+ * earlier drawing left it. Such a move is undone: the conversation goes back to where Dialog
+ * put it (lastScrollTop). Touching the conversation ends this.
  */
 let settlingUntil = 0;
 const SETTLING_MS = 1000;
@@ -425,12 +426,16 @@ const SETTLING_MS = 1000;
  * your having scrolled at all.
  */
 function followScrolling(): void {
-  const top = els.transcript.scrollTop;
+  const t = els.transcript;
+  const top = t.scrollTop;
+  if (performance.now() < settlingUntil && top !== lastScrollTop) {
+    t.scrollTop = lastScrollTop; // see settlingUntil
+    return;
+  }
   if (atBottom()) {
     following = true;
     if (anchorId && !arriving(anchorId)) anchorId = undefined; // you've read to its end
   } else if (top < lastScrollTop) {
-    if (performance.now() < settlingUntil) return followLatest();
     following = false;
   }
   lastScrollTop = top;
@@ -471,6 +476,35 @@ function followLatest(): void {
   following = true;
   lastScrollTop = t.scrollTop;
   if (anchorId && !arriving(anchorId) && atBottom()) anchorId = undefined; // ended, and all in view
+}
+
+/**
+ * Where you're reading: the first entry still in view at the top of the conversation, and how
+ * far its top is from the conversation's top.
+ */
+function readingPlace(): { id: string; offset: number } | undefined {
+  const top = els.transcript.getBoundingClientRect().top;
+  for (const a of els.transcript.querySelectorAll<HTMLElement>("article.entry")) {
+    const r = a.getBoundingClientRect();
+    if (r.bottom > top && a.dataset.id) return { id: a.dataset.id, offset: r.top - top };
+  }
+  return undefined;
+}
+
+/**
+ * Keep the place you were reading where it was on the screen: scroll by however far a change
+ * above it (a reply growing or drawn whole, say) has moved it. The browser could do this by
+ * itself (scroll anchoring) but it is turned off for the conversation, and Safari lacks it.
+ */
+function holdPlace(place: { id: string; offset: number } | undefined): void {
+  if (!place) return;
+  const t = els.transcript;
+  const a = t.querySelector<HTMLElement>(`article.entry[data-id="${place.id}"]`);
+  if (!a) return; // removed
+  const moved = a.getBoundingClientRect().top - t.getBoundingClientRect().top - place.offset;
+  if (!moved) return;
+  t.scrollTop += moved;
+  lastScrollTop = t.scrollTop; // not you scrolling (see followScrolling)
 }
 
 /** A link to one of OpenRouter's pages, opened in a new tab. */
@@ -1164,13 +1198,21 @@ function removeMadeFile(e: Entry, f: MadeFile): void {
 
 function renderTranscript(forceScroll = false): void {
   const kept = els.transcript.scrollTop;
+  const place = readingPlace();
   els.transcript.replaceChildren(
     ...(session.entries.length ? [...session.entries.map(renderEntry), ...costSummaryBox()] : [emptyState()]),
   );
   if (forceScroll) scrollToBottom();
-  else if (following) followLatest();
-  else els.transcript.scrollTop = kept; // you scrolled back: stay there
-  if (following) settlingUntil = performance.now() + SETTLING_MS; // see settlingUntil
+  else {
+    // Where you were reading stays put, even if an entry above it was drawn taller or shorter;
+    // then, if following, on down to the latest words.
+    els.transcript.scrollTop = kept;
+    holdPlace(place);
+    if (following) followLatest();
+  }
+  // Where Dialog put the conversation, kept there for a moment (see settlingUntil).
+  lastScrollTop = els.transcript.scrollTop;
+  settlingUntil = performance.now() + SETTLING_MS;
   updateComposerState(); // who ⌘↩ would ask next may have changed
 }
 
@@ -1221,6 +1263,7 @@ function scheduleStreamUpdate(entry: Entry): void {
   if (streamFrame) return;
   streamFrame = requestAnimationFrame(() => {
     streamFrame = 0;
+    const place = readingPlace(); // a reply growing above it mustn't move what you're reading
     for (const e of streamChanged) {
       if (e.status !== "streaming") continue;
       const body =els.transcript.querySelector(`[data-id="${e.id}"] .body`);
@@ -1233,6 +1276,7 @@ function scheduleStreamUpdate(entry: Entry): void {
       }
     }
     streamChanged.clear();
+    holdPlace(place);
     if (following) followLatest();
   });
 }

@@ -2568,10 +2568,13 @@ test("a long reply is followed only until its beginning reaches the top, and sta
   Object.defineProperty(t, "scrollHeight", { get: () => 2000, configurable: true });
   Object.defineProperty(t, "clientHeight", { get: () => 500, configurable: true });
   Object.defineProperty(t, "scrollTop", { get: () => top, set: (v) => (top = Math.min(v, 1500)), configurable: true });
+  // Each reply keeps the place it began at (replyAt when it was the newest).
+  const began = new Map();
   w.Element.prototype.getBoundingClientRect = function () {
     const entry = this.matches("article.entry");
     const last = entry && this === $$("#transcript article.entry").at(-1);
-    const y = entry ? (last ? replyAt : 0) - top : 0;
+    if (last && !began.has(this.dataset.id)) began.set(this.dataset.id, replyAt);
+    const y = entry ? (began.get(this.dataset.id) ?? 0) - top : 0;
     return { top: y, bottom: y, left: 0, right: 0, width: 0, height: 0, x: 0, y };
   };
   const scrollTo = (v) => {
@@ -2599,12 +2602,70 @@ test("a long reply is followed only until its beginning reaches the top, and sta
   assert.equal(top, 1288, "still where it began");
 
   // Once you've scrolled down to the bottom yourself, replies are followed again.
+  t.dispatchEvent(new w.Event("wheel"));
   scrollTo(1500);
   replies.push({ pieces: ["More."], cost: 0.001 });
   speakBtn(0).click();
   top = 1200;
   await until(() => notBusy(), "the last reply");
   assert.equal(top, 1500, "followed to the bottom");
+  assert.deepEqual(errors, []);
+});
+
+test("replies in parallel: reading one that has ended, the one above it growing or ending doesn't move it", async () => {
+  const { w, d, replies, errors } = makeHarness();
+  const $ = (sel) => d.querySelector(sel);
+  const $$ = (sel) => [...d.querySelectorAll(sel)];
+  const articles = () => $$("#transcript article.entry");
+  await until(() => $$(".seat").length === 2, "seats");
+  // A layout (jsdom lays nothing out): entries one under another, each as tall as its text is
+  // long, in a 500 px window.
+  const t = $("#transcript");
+  const height = (a, i) => (i === 0 ? 900 : 200 + 5 * a.textContent.length);
+  const begins = (i) => articles().slice(0, i).reduce((sum, a, j) => sum + height(a, j), 0);
+  const scrollHeight = () => begins(articles().length);
+  let top = 0;
+  Object.defineProperty(t, "scrollHeight", { get: scrollHeight, configurable: true });
+  Object.defineProperty(t, "clientHeight", { get: () => 500, configurable: true });
+  Object.defineProperty(t, "scrollTop", { get: () => top, set: (v) => (top = Math.max(0, Math.min(v, scrollHeight() - 500))), configurable: true });
+  w.Element.prototype.getBoundingClientRect = function () {
+    const i = articles().indexOf(this);
+    const y = i < 0 ? 0 : begins(i) - top;
+    const h = i < 0 ? 0 : height(this, i);
+    return { top: y, bottom: y + h, left: 0, right: 0, width: 0, height: h, x: 0, y };
+  };
+
+  // Claude's reply, above, takes its time; Grok's, below it, is over at once.
+  replies.push(
+    { pieces: ["Slow ", "one ", "that ", "goes ", "on ", "and ", "on ", "and ", "on."], pause: true, cost: 0.001 },
+    { pieces: ["Quick one."], cost: 0.001 },
+  );
+  $("#composer-text").value = "Your views, in parallel, team";
+  $("#composer-text").dispatchEvent(new w.Event("input", { bubbles: true }));
+  $("#composer-text").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  await until(() => articles().length === 3 && !articles()[2].matches(".streaming"), "Grok's reply");
+  assert.ok(articles()[1].matches(".streaming"), "Claude's still arriving");
+
+  // You scroll to Grok's reply to read it; Claude's goes on growing above it, then ends.
+  t.dispatchEvent(new w.Event("wheel"));
+  top = begins(2);
+  t.dispatchEvent(new w.Event("scroll"));
+  const before = begins(2);
+  await until(() => !$("#transcript .entry.streaming"), "Claude's reply");
+  assert.ok(begins(2) > before, "Claude's reply grew above it");
+  assert.equal(articles()[2].getBoundingClientRect().top, 0, "Grok's reply still at the top of the window");
+  // Just after Claude's ends, the browser (Safari) moving the view by itself, up or down, is undone.
+  const held = top;
+  for (const by of [-700, 300]) {
+    top = held + by;
+    t.dispatchEvent(new w.Event("scroll"));
+    assert.equal(top, held, `moved ${by} px by the browser: put back`);
+  }
+  // You moving it is yours.
+  t.dispatchEvent(new w.Event("wheel"));
+  top = held - 100;
+  t.dispatchEvent(new w.Event("scroll"));
+  assert.equal(top, held - 100, "your scrolling stays");
   assert.deepEqual(errors, []);
 });
 
