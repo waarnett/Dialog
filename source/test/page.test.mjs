@@ -1106,14 +1106,14 @@ test("recent conversations: kept in the browser's database after New conversatio
   const confirms2 = [];
   let answer = true;
   second.w.confirm = (m) => (confirms2.push(m), answer);
-  second.d.querySelector("#btn-new").click(); // asks first (confirms2[0])
+  second.d.querySelector("#btn-new").click(); // clears without asking
   await sleep(50);
   $2("#btn-restore").click();
   await until(() => second.d.querySelectorAll("#restore-list .restore-row").length === 1, "the list once more");
   answer = false;
   $2("#restore-list .r-del").click();
-  await until(() => confirms2.length === 2, "asked");
-  assert.match(confirms2[1], /^Delete “What is time\?”, last kept \d\d:\d\d today, from this browser\? This can't be undone\.$/);
+  await until(() => confirms2.length === 1, "asked");
+  assert.match(confirms2[0], /^Delete “What is time\?”, last kept \d\d:\d\d today, from this browser\? This can't be undone\.$/);
   await sleep(20);
   assert.equal(second.d.querySelectorAll("#restore-list .restore-row").length, 1, "kept when you say no");
   answer = true;

@@ -491,8 +491,9 @@ participant may offer one.
   download".
 - **Copying into an email:** select part of the conversation (or all of it with ⌘A), copy and
   paste into Mail: it looks as it does on screen, without buttons, costs or speeds.
-- **New conversation** clears the conversation; participants and settings stay. Save first if
-  you want to keep it. **⌘-click** it (Ctrl-click on other systems) to start a new
+- **New conversation** clears the conversation straight away, without asking; participants and
+  settings stay. The one cleared is still kept in this browser, so Restore… can bring it back.
+  **⌘-click** it (Ctrl-click on other systems) to start a new
   conversation in a new tab instead, leaving this one as it is.
 - **Each tab is a conversation of its own,** with its own participants and settings. A new
   tab starts empty, with the participants and settings as you last changed them in any tab.

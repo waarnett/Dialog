@@ -6306,7 +6306,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
             if (c !== null && c !== void 0 && c !== false) el.append(c);
           return el;
         }
-        var VERSION = "2.30";
+        var VERSION = "2.31.1";
         var els = {
           transcript: byId("transcript"),
           sessionCost: byId("session-cost"),
@@ -9260,9 +9260,6 @@ Your participants, house rules, name and About you will be replaced with the one
             a.remove();
             return;
           }
-          if (!confirm(
-              "Start a new conversation? The current one will be cleared. (Save it first if you want to keep it.)"
-              )) return;
           stopAll();
           keepRecentNow();
           session = newSession();

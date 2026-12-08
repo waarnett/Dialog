@@ -168,7 +168,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.30";
+const VERSION = "2.31.1";
 
 const els = {
   transcript: byId("transcript"),
@@ -3161,7 +3161,6 @@ function newConversation(ev: MouseEvent): void {
     a.remove();
     return;
   }
-  if (!confirm("Start a new conversation? The current one will be cleared. (Save it first if you want to keep it.)")) return;
   stopAll();
   keepRecentNow(); // the one being cleared, before it goes
   session = newSession();
