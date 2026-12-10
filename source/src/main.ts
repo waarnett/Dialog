@@ -168,7 +168,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.31";
+const VERSION = "2.32.7";
 
 const els = {
   transcript: byId("transcript"),
@@ -875,7 +875,10 @@ function renderEntry(e: Entry): HTMLElement {
 
   const body = h("div", { class: "body" });
   if (streaming) fillArrivingBody(body, e);
-  else body.innerHTML = renderMarkdown(e.text, isHuman);
+  else {
+    body.innerHTML = renderMarkdown(e.text, isHuman);
+    if (!isHuman) addCopyButtons(body);
+  }
   if (!streaming && !e.text.trim() && (e.attachments?.length || e.made?.length)) body.hidden = true; // just files
 
   // What the reply cost and how fast it came: two lines in the margin, level with the end of the text.
@@ -1010,6 +1013,35 @@ function renderEntry(e: Entry): HTMLElement {
     article.append(h("div", { class: "foot" }, h("span", {}, "stopped early")));
   }
   return article;
+}
+
+const COPY_ICON =
+  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4a1.5 1.5 0 0 0-1.5 1.5v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>';
+const COPIED_ICON =
+  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8.5l3 3 7-7"/></svg>';
+
+/** Each block of text in a finished reply (a code block) gets a small button beside it, in the right margin, that copies it. */
+function addCopyButtons(body: HTMLElement): void {
+  for (const pre of body.querySelectorAll("pre")) {
+    const box = h("div", { class: "code-block" });
+    pre.replaceWith(box);
+    const button = h("button", { type: "button", class: "copy-code", title: "Copy", "aria-label": "Copy this block" });
+    button.innerHTML = COPY_ICON;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    button.addEventListener("click", () => {
+      const text = (pre.textContent ?? "").replace(/\n$/, "");
+      void navigator.clipboard?.writeText(text).then(() => {
+        button.innerHTML = COPIED_ICON;
+        button.title = "Copied";
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          button.innerHTML = COPY_ICON;
+          button.title = "Copy";
+        }, 1500);
+      });
+    });
+    box.append(pre, button);
+  }
 }
 
 /**

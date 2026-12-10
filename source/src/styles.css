@@ -270,6 +270,20 @@ a.brand-version { color: var(--accent); text-underline-offset: 2px; }
 .entry .body h3, .entry .body h4 { font-size: 1rem; }
 .entry .body a { color: inherit; text-decoration-color: color-mix(in srgb, var(--seat-color) 70%, transparent); text-underline-offset: 2px; }
 .entry .body pre { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); padding: 0.6rem 0.8rem; border-radius: var(--radius); }
+/* A block of text has a small copy button beside its top corner, in the margin on the right
+   (the column the × sits in), faint until the block is pointed at. */
+.entry .body .code-block { position: relative; margin: 1em 0; }
+.entry .body .code-block > pre { margin: 0; }
+.entry .body .copy-code {
+  position: absolute; top: 0.25rem; left: calc(100% + 1.25rem);
+  display: flex; align-items: center; justify-content: center;
+  width: 1.75rem; height: 1.75rem; padding: 0;
+  background: transparent; color: var(--muted); border: none; border-radius: var(--radius);
+  opacity: 0.55; cursor: pointer; user-select: none;
+}
+.entry .body .code-block:hover .copy-code, .entry .body .copy-code:focus-visible { opacity: 1; }
+.entry .body .copy-code:hover { color: inherit; background: var(--panel); }
+@media (hover: none) { .entry .body .copy-code { opacity: 1; } }
 .entry .body code { font-family: ui-monospace, Menlo, monospace; font-size: 0.88em; }
 /* A table keeps its words whole, and may run past the text's measure into the free space on the
    right, as far as the edge of the transcript (the sum is that edge less where the text begins).

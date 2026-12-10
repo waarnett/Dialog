@@ -2170,6 +2170,31 @@ test("a saved list over 12 hours old is shown at once and replaced when the page
   assert.deepEqual(errors.map(String), [], "no script errors");
 });
 
+test("a block of text in a reply has a button that copies it; your own messages and a reply still arriving have none", async () => {
+  const { w, d, replies, errors } = makeHarness();
+  const $ = (sel) => d.querySelector(sel);
+  const $$ = (sel) => [...d.querySelectorAll(sel)];
+  const copied = [];
+  Object.defineProperty(w.navigator, "clipboard", { value: { writeText: async (t) => void copied.push(t) }, configurable: true });
+  await until(() => $$("#seat-list .seat").length === 2, "seats");
+  $("#composer-text").value = "Show me:\n\n```\nmine\n```";
+  $("#composer-text").dispatchEvent(new w.Event("input", { bubbles: true }));
+  $("#composer-send").click();
+  replies.push({ pieces: ["Here:\n\n```js\nconst a = 1;\n", "const b = 2;\n```\n\nAnd ", "more."], pause: true });
+  $$("#seat-list .seat")[0].querySelector("button.speak").click();
+  await until(() => $("#transcript .entry.streaming pre"), "the block arriving");
+  assert.equal($$("#transcript .copy-code").length, 0, "none while arriving, none on yours");
+  await until(() => !$("#transcript .entry.streaming"), "the reply");
+  const buttons = $$("#transcript .entry.bot .code-block > button.copy-code");
+  assert.equal(buttons.length, 1);
+  assert.equal($$("#transcript .entry.human .copy-code").length, 0);
+  buttons[0].click();
+  await until(() => copied.length === 1, "copied");
+  assert.equal(copied[0], "const a = 1;\nconst b = 2;");
+  await until(() => buttons[0].title === "Copied", "the tick");
+  assert.deepEqual(errors, []);
+});
+
 test("seat cards show the maker's logo and what a ~latest id stands for now; the picker sorts by price", async () => {
   const extra = [
     { id: "~openai/gpt-astra-latest", name: "OpenAI: GPT Astra Latest", alias_target: { name: "OpenAI: GPT-6 Astra", slug: "openai/gpt-6-astra" },

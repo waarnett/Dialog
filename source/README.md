@@ -326,6 +326,8 @@ are saved and copied along with the turns, and can be ticked for Save Selected.
   (headings, lists, tables, code), and links open in a new tab. A wide table uses the free
   space to the right of the text, so widening the window gives it more room; if it still
   doesn't fit, it scrolls sideways.
+- **Copying a block.** A block of code or text set apart in a reply has a small copy button
+  beside it in the right-hand margin, level with its top; click it to copy the whole block (it shows a tick for a moment).
 - **The page follows a reply** while you're at the bottom, but only until the beginning of
   the reply reaches the top of the window, so a long one can be read from its start; it stays
   there when the reply ends (if Safari moves it by itself just then, Dialog puts it back). Scroll down to the bottom yourself and it follows again. Scroll
