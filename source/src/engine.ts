@@ -378,6 +378,26 @@ export function canSee(seatId: string, e: Pick<Entry, "privateWith" | "aside">):
 }
 
 /**
+ * Your private message to this seat that it hasn't answered yet (added with ⌘↩ or Add
+ * privately): the private group it went to, where the seat's next reply belongs. Read back from
+ * the end: the seat's own last reply (a failed one doesn't count), or anything said in the open
+ * conversation, means there is none; stage directions, asides and exchanges it isn't part of
+ * are passed over.
+ */
+export function unansweredPrivate(seatId: string, entries: readonly Entry[]): string[] | undefined {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i]!;
+    if (e.speaker === "stage" || e.aside || e.status === "error") continue;
+    const group = privateGroup(e);
+    if (!group) return undefined; // the open conversation has moved on
+    if (!group.includes(seatId)) continue; // an exchange it can't see
+    if (e.speaker === seatId) return undefined; // it has answered
+    if (e.speaker === "human") return group;
+  }
+  return undefined;
+}
+
+/**
  * A private entry's stage direction, without the parentheses: "privately, to Grok" or
  * "privately, to Claude and Grok, in turn" for yours; "privately, to Bill" or "privately, to
  * Bill and Grok" for a participant's reply. Undefined if the entry isn't private.

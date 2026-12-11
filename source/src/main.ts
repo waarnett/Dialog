@@ -48,6 +48,7 @@ import {
   webUseText,
   privateGroup,
   privateLabel,
+  unansweredPrivate,
   privateWithFor,
   type Addressing,
   formatAsOf,
@@ -174,7 +175,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.35";
+const VERSION = "2.36.1";
 
 const els = {
   transcript: byId("transcript"),
@@ -1391,7 +1392,8 @@ function takeFiles(entry: Entry, raw: string): void {
  * Ask a seat to speak. With `privateTo` (the seats of a private exchange, this one among
  * them), its reply is private to them (and you). Unless told otherwise, whatever you've typed
  * or attached goes in first: for everyone, or, if it ends with "privately", privately (see
- * sendPrivately; with no one named, to this seat). Only one seat
+ * sendPrivately; with no one named, to this seat). Then, if your last word to this seat was
+ * private and it hasn't answered (see unansweredPrivate), it replies there, privately. Only one seat
  * speaks at a time, except in an independent round, where all of them start together
  * (`alongside`). `independent` marks the reply "(answering independently)".
  */
@@ -1425,6 +1427,9 @@ async function speak(
       els.composerText.value = "";
     }
   }
+  // Your private message it hasn't answered yet (added with ⌘↩ or Add privately): answer it
+  // there, never in the open, where the others would hear what it was told privately.
+  if (useComposer && !privateTo) privateTo = unansweredPrivate(seatId, session.entries);
 
   // Anything changed since the last turn is now on the record. A sleeping seat asked by name
   // wakes for this reply and goes back to sleep after it (privately, if the reply is private).
@@ -1732,6 +1737,7 @@ function coloredNames(seats: Seat[]): (string | Node)[] {
 }
 
 function updateComposerState(): void {
+  updateSpeakLabels();
   const to = els.composerTo.value;
   const seat = to ? seatById(to) : undefined;
   els.composerSend.textContent = seat ? `Send privately to ${seat.name}` : "Add to conversation";
@@ -2034,6 +2040,7 @@ function takePending(): Attachment[] | undefined {
 }
 
 function renderPending(): void {
+  updateSpeakLabels();
   els.attachTray.hidden = pending.length === 0;
   els.attachTray.replaceChildren(
     ...pending.map((a) =>
@@ -2512,7 +2519,25 @@ function renderSeats(): void {
   updateSeatStatus();
 }
 
+/**
+ * A card's Speak reads "Reply privately" while that participant owes your private message an
+ * answer and the box is empty (anything typed or attached would go in first).
+ */
+function updateSpeakLabels(): void {
+  const empty = !els.composerText.value.trim() && !pending.length && !els.composerTo.value;
+  for (const seat of settings.seats) {
+    const btn = seatControls.get(seat.id)?.speak;
+    if (!btn) continue;
+    const group = empty ? unansweredPrivate(seat.id, session.entries) : undefined;
+    btn.textContent = group ? "Reply privately" : "Speak";
+    btn.title = group
+      ? `${seat.name} answers your private message, privately: only ${nameList([settings.humanName, ...group.filter((id) => id !== seat.id).map((id) => seatById(id)?.name ?? "a removed seat")])} will see the reply`
+      : "";
+  }
+}
+
 function updateSeatStatus(): void {
+  updateSpeakLabels();
   for (const seat of settings.seats) {
     const c = seatControls.get(seat.id);
     if (!c) continue;

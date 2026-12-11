@@ -296,7 +296,11 @@ they agree, or until it's clear they won't, and then say where they still differ
   you really think, Grok only?"). Elsewhere it is an ordinary word: "Answer in one sentence
   only" is an ordinary message.
 - With no name, a private message goes to whoever spoke last; with a card's **Speak**, to
-  that card's participant. **⌘↩** adds it privately without asking for a reply.
+  that card's participant. **⌘↩**, or the **Add privately** button, adds it privately without
+  asking for a reply.
+- Until that participant answers, its card's Speak button reads **Reply privately**, and
+  pressing it gets the answer privately, so the others never hear what it was told. Anything
+  you say in the open conversation first, or anyone's reply there, turns it back into Speak.
 - Private exchanges are set on parchment and marked "(privately, to Grok)". No one outside
   them ever sees them. The participants in them remember them, as they would in their own
   chat window, and a private exchange doesn't change who is next.

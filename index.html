@@ -2856,6 +2856,19 @@ The greatest danger is a perfectly cogent presentation that is simply wrong. No 
           return !g || g.includes(seatId);
         }
 
+        function unansweredPrivate(seatId, entries) {
+          for (let i = entries.length - 1; i >= 0; i--) {
+            const e = entries[i];
+            if (e.speaker === "stage" || e.aside || e.status === "error") continue;
+            const group = privateGroup(e);
+            if (!group) return void 0;
+            if (!group.includes(seatId)) continue;
+            if (e.speaker === seatId) return void 0;
+            if (e.speaker === "human") return group;
+          }
+          return void 0;
+        }
+
         function privateLabel(e, seats, humanName) {
           const group = privateGroup(e);
           if (!group) return void 0;
@@ -6468,7 +6481,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
             if (c !== null && c !== void 0 && c !== false) el.append(c);
           return el;
         }
-        var VERSION = "2.35";
+        var VERSION = "2.36.1";
         var els = {
           transcript: byId("transcript"),
           sessionCost: byId("session-cost"),
@@ -7677,6 +7690,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
               els.composerText.value = "";
             }
           }
+          if (useComposer && !privateTo) privateTo = unansweredPrivate(seatId, session.entries);
           settleChanges(session, settings);
           const group = {
             privateWith: privateWithFor(privateTo),
@@ -7964,6 +7978,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
         }
 
         function updateComposerState() {
+          updateSpeakLabels();
           const to = els.composerTo.value;
           const seat = to ? seatById(to) : void 0;
           els.composerSend.textContent = seat ? `Send privately to ${seat.name}` :
@@ -8264,6 +8279,7 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
         }
 
         function renderPending() {
+          updateSpeakLabels();
           els.attachTray.hidden = pending.length === 0;
           els.attachTray.replaceChildren(
             ...pending.map(
@@ -8798,7 +8814,22 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
           updateSeatStatus();
         }
 
+        function updateSpeakLabels() {
+          const empty = !els.composerText.value.trim() && !pending.length && !els.composerTo
+          .value;
+          for (const seat of settings.seats) {
+            const btn = seatControls.get(seat.id)?.speak;
+            if (!btn) continue;
+            const group = empty ? unansweredPrivate(seat.id, session.entries) : void 0;
+            btn.textContent = group ? "Reply privately" : "Speak";
+            btn.title = group ?
+              `${seat.name} answers your private message, privately: only ${nameList([settings.humanName, ...group.filter((id) => id !== seat.id).map((id) => seatById(id)?.name ?? "a removed seat")])} will see the reply` :
+              "";
+          }
+        }
+
         function updateSeatStatus() {
+          updateSpeakLabels();
           for (const seat of settings.seats) {
             const c = seatControls.get(seat.id);
             if (!c) continue;

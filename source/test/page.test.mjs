@@ -2367,6 +2367,45 @@ test("seat cards show the maker's logo and what a ~latest id stands for now; the
   assert.deepEqual(errors.map(String), [], "no script errors");
 });
 
+test("after a private message just added, that participant's Speak reads “Reply privately” and replies privately", async () => {
+  const { w, d, chatCalls, replies } = makeHarness();
+  const $ = (sel) => d.querySelector(sel);
+  const $$ = (sel) => [...d.querySelectorAll(sel)];
+  const entries = () => $$("#transcript .entry");
+  const notBusy = () => $$(".seat .speak").every((b) => !b.disabled && !b.hidden);
+  const dir = (i) => entries()[i].querySelector(".direction")?.textContent;
+  const type = (t) => {
+    $("#composer-text").value = t;
+    $("#composer-text").dispatchEvent(new w.Event("input", { bubbles: true }));
+  };
+  const card = (name) => $$(".seat").find((c) => c.querySelector(".seat-head input[type=text]").value === name);
+  const label = (name) => card(name).querySelector(".speak").textContent;
+  await until(() => $$(".seat").length === 2, "seats");
+
+  // Add privately (the button) only adds it: no one is asked.
+  type("What do you really think, Grok, privately?");
+  assert.equal($("#composer-send").textContent, "Add privately");
+  $("#composer-send").click();
+  await sleep(20);
+  assert.equal(entries().length, 1);
+  assert.equal(chatCalls.length, 0, "no one asked");
+  assert.deepEqual([label("Grok"), label("Claude")], ["Reply privately", "Speak"]);
+  assert.match(card("Grok").querySelector(".speak").title, /only Bill will see the reply/);
+
+  // Something in the box would go in first, so Speak is plain Speak again until it's cleared.
+  type("Something for everyone");
+  assert.equal(label("Grok"), "Speak");
+  type("");
+  assert.equal(label("Grok"), "Reply privately");
+
+  // Grok's reply is private, and then its Speak is plain Speak again.
+  replies.push({ pieces: ["Between us: no."], cost: 0.001 });
+  card("Grok").querySelector(".speak").click();
+  await until(() => notBusy() && entries().length === 2, "Grok's reply");
+  assert.deepEqual([dir(0), dir(1)], ["(privately, to Grok)", "(privately, to Bill)"]);
+  assert.equal(label("Grok"), "Speak");
+});
+
 test("a message ending with “privately” is private to whom it's for, by Return, ⌘↩ or Speak, and never added for everyone; open particulars are saved", async () => {
   const { w, d, chatCalls, replies, blobs, errors } = makeHarness();
   const $ = (sel) => d.querySelector(sel);

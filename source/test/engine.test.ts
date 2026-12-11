@@ -41,6 +41,7 @@ import {
   privateWithFor,
   privateGroup,
   canSee,
+  unansweredPrivate,
   editDistance,
   teamCall,
   upgradeHouseRules,
@@ -912,6 +913,28 @@ test("a private exchange with several: only its members see the message and the 
   assert.deepEqual(privateGroup({ privateWith: "A" }), ["A"]);
   assert.equal(canSee("C", { privateWith: group }), false);
   assert.equal(canSee("C", {}), true);
+});
+
+test("an unanswered private message: Speak replies to it privately, until it's answered or the open conversation moves on", () => {
+  const s = setup();
+  const [A, B] = s.seats as [Seat, Seat];
+  const asked = human("Just between us?", "A");
+  assert.deepEqual(unansweredPrivate("A", [human("Hello."), bot(B, "Hi."), asked]), ["A"]);
+  assert.equal(unansweredPrivate("B", [human("Hello."), asked]), undefined, "not to someone outside it");
+  // Stage directions, asides, failed replies and exchanges it isn't in are passed over.
+  const stage: Entry = { id: "s", speaker: "stage", speakerName: "Bill", text: "Grok wakes.", time: T };
+  const aside: Entry = { ...human("For the readers."), aside: true };
+  const failed = bot(A, "", { status: "error", privateWith: "A" });
+  assert.deepEqual(unansweredPrivate("A", [asked, stage, aside, failed, human("To Grok.", "B")]), ["A"]);
+  // Answered, or overtaken by the open conversation: Speak replies in the open again.
+  assert.equal(unansweredPrivate("A", [asked, bot(A, "Yes.", { privateWith: "A" })]), undefined);
+  assert.equal(unansweredPrivate("A", [asked, human("Now, everyone.")]), undefined);
+  assert.equal(unansweredPrivate("A", [asked, bot(B, "Meanwhile…")]), undefined);
+  // A private group: the reply goes to the whole group, even after another member's reply.
+  const toBoth: Entry = { ...human("You two?"), privateWith: ["A", "B"] };
+  assert.deepEqual(unansweredPrivate("A", [toBoth, bot(B, "Me first.", { privateWith: ["A", "B"] })]), ["A", "B"]);
+  assert.equal(unansweredPrivate("B", [toBoth, bot(B, "Me first.", { privateWith: ["A", "B"] })]), undefined);
+  assert.equal(unansweredPrivate("A", []), undefined);
 });
 
 test("particulars: the host after the model, once known; a note while it is being looked up", () => {
