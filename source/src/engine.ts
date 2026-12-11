@@ -791,6 +791,20 @@ function summaryFigures(list: Entry[], models?: ModelInfo[]): SummaryFigures {
 /** What every participant is told about making files (after the house rules). */
 export const MAKING_FILES_NOTE = `Making files: if {humanName} asks for a file, or a file is clearly the best way to deliver something (a document, a table, a drawing, a small web page), you can make one. Write it on lines of its own between <file name="name.ext"> and </file>, with the whole contents in between and nothing else around them, not even a code fence. Use .md, .txt, .svg or .html; make a web page complete in one file, with its styles and scripts inside it. {humanName} sees each file as a card with buttons to open or save it, and the other participants see it too. Mention the file in your reply, but don't repeat its contents outside the tags. To revise a file, write it again in full under the same name; the newer version replaces the older one for everyone.`;
 
+/** How many times each participant may be asked by another between two messages of yours. */
+export const HAND_OFF_LIMIT = 3;
+
+/** Tells a seat how to ask another participant to reply; every seat gets it, whatever the house rules say. */
+export const HAND_OFF_NOTE = `Asking another participant: if you want another participant to reply to you next, end your contribution with a line of its own that holds just "@" and their name, such as:
+
+@Grok
+
+Dialog takes that line off and asks that participant to reply next, as if {humanName} had, and everyone sees that your contribution was addressed to them. Add the line whenever you want that participant to answer now, however you phrased your question, and only then: without it, no one is asked, even if you put a question to someone by name. Name one participant only, never yourself, and put nothing after the line.
+
+When {humanName} asks you to review, check or critique what another participant said, end your reply with this line for that participant, so they can respond. Each of you then ends every reply with the line for the other, until the two of you reach consensus or it's clear you won't. That last reply says plainly what you agree on and where you still differ, and has no such line.
+
+Each participant can be asked this way at most ${HAND_OFF_LIMIT} times between {humanName}'s messages, and {humanName} can stop it at any time.`;
+
 /** Tells a seat what stage directions are; every seat gets it, whatever the house rules say. */
 export const STAGE_NOTE = `Stage directions: a line in parentheses that begins with a time, such as "(15:20 Gemini joins, using google/gemini-3-pro.)", is Dialog reporting a change: who is taking part, their names, models, thinking levels or whether they are asleep, the house rules, what you are told about {humanName}, or your role. Everything said before it stands as it was said. A change holds from that point on, and new text replaces the matching part of these instructions. A participant who wakes reads everything said while it slept. Never write stage directions yourself.`;
 
@@ -950,6 +964,7 @@ export function standingPrompt(seat: Seat, settings: Settings): string {
   let prompt = filledRules(settings.houseRules, seat, settings.seats, settings.humanName);
   prompt += "\n\n" + MAKING_FILES_NOTE.split("{humanName}").join(settings.humanName);
   prompt += "\n\n" + STAGE_NOTE.split("{humanName}").join(settings.humanName);
+  prompt += "\n\n" + HAND_OFF_NOTE.split("{humanName}").join(settings.humanName);
   const about = settings.aboutHuman.trim();
   if (about) prompt += `\n\nAbout ${settings.humanName}, in ${settings.humanName}'s own words:\n${about}`;
   const role = seat.role.trim();
@@ -999,6 +1014,9 @@ function entryParts(
     // Another member's reply in a private exchange with several.
     const others = group.filter((id) => id !== e.speaker && id !== viewerId).map(name);
     label = `${e.speakerName} says (privately; only ${nameList([humanName, ...others, "you"])} can see this):`;
+  } else if (e.addressedTo && "seatId" in e.addressedTo) {
+    // A reply that asked another participant to reply next.
+    label = `${e.speakerName} says (to ${e.addressedTo.seatId === viewerId ? "you" : e.addressedTo.name}):`;
   } else {
     label = `${e.speakerName} says:`;
   }
@@ -1275,6 +1293,41 @@ export function addressedSeat(text: string, seats: Seat[]): Seat | undefined {
 }
 
 /**
+ * A reply's last line asking another participant to reply next: "@" and one participant's
+ * name, alone on the line ("@Grok"; case, and emphasis around it, don't matter). The reply
+ * without that line, and whom it asks (no one, if it names the speaker itself). Undefined
+ * if the reply doesn't end with such a line.
+ */
+export function handOffLine(text: string, speakerId: string, seats: Seat[]): { text: string; seat?: Seat } | undefined {
+  const lines = text.trimEnd().split("\n");
+  const m = /^[\s*_`>]*@\s*(.+?)[\s*_`.!]*$/u.exec(lines.at(-1) ?? "");
+  if (!m) return undefined;
+  const called = m[1]!.replace(/[*_`]+/gu, "").trim().toLowerCase();
+  const seat = seats.find((s) => s.name.trim() && s.name.trim().toLowerCase() === called);
+  if (!seat) return undefined;
+  return { text: lines.slice(0, -1).join("\n").trim(), seat: seat.id === speakerId ? undefined : seat };
+}
+
+/** How many times other participants have asked `seatId` to reply since your last message (asides aside). */
+export function timesHandedTo(entries: Entry[], seatId: string): number {
+  let n = 0;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i]!;
+    if (e.speaker === "human") {
+      if (e.aside) continue;
+      break;
+    }
+    if (e.speaker !== "stage" && !e.privateWith && e.addressedTo && "seatId" in e.addressedTo && e.addressedTo.seatId === seatId) n++;
+  }
+  return n;
+}
+
+/** The direction when a participant has been asked by others as often as it may be. */
+export function handOffLimitLine(name: string, humanName: string): string {
+  return `${name} has been asked by other participants ${HAND_OFF_LIMIT} times since ${humanName}'s last message, so isn't asked again until ${humanName} writes.`;
+}
+
+/**
  * Edit distance counting a swap of neighboring letters as one slip (the "optimal string
  * alignment" form of Damerau–Levenshtein): the number of typing slips between two words.
  */
@@ -1371,6 +1424,8 @@ export interface Addressing {
   call?: TeamCall;
   /** "…privately" (or "…only", after names or "team") at the very end: private to whoever the message is for. */
   privately?: boolean;
+  /** The one participant in `seats` was named at the start ("Grok, what do you think…"), not at the end; the text keeps the name. */
+  leading?: boolean;
 }
 
 const isWordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
@@ -1492,8 +1547,14 @@ export function readAddress(text: string, seats: Seat[]): Addressing {
   // "…, team", "…independently, team", "…team, independently", and the same with "(in) parallel".
   const call = teamCall(text.slice(0, stop));
   const last = call ? wordEndingAt(text, stop) : undefined;
-  // No names and no "team": "…privately" alone is still private; "…only" alone is just a word.
-  if (!call || !last) return privately && !only ? finish(lastWord.start, { seats: [] }) : { text, seats: [] };
+  // No names and no "team" at the end: a name and a comma at the start ("Claude, what say you…")
+  // asks that one, and the name stays. "…privately" alone is still private; "…only" alone is just a word.
+  if (!call || !last) {
+    const first = leadingSeat(text, seats);
+    const lead = first ? { seats: [first], leading: true as const } : { seats: [] };
+    if (privately && !only) return finish(lastWord.start, lead);
+    return { text, ...lead };
+  }
   let first = last.start;
   if (isTeam(last.word)) {
     // "…independently, team": the word(s) before "team" come off too.
@@ -1508,6 +1569,27 @@ export function readAddress(text: string, seats: Seat[]): Addressing {
 }
 
 /**
+ * The participant a message begins by addressing: one name, then a comma ("Claude, what say
+ * you…"). Not a possessive or a mention ("Claude's point…", "Claude makes…"), nor a list
+ * ("Claude, Grok, what do you think?"). Case, and emphasis around the name, don't matter.
+ */
+function leadingSeat(text: string, seats: Seat[]): Seat | undefined {
+  const body = text.replace(/^[\s*_@"'“‘(]+/u, "");
+  const lower = body.toLowerCase();
+  const name = (s: Seat) => s.name.trim().toLowerCase();
+  const startsWith = (str: string, n: string) => str.startsWith(n) && !isWordChar(str[n.length]);
+  let best: Seat | undefined;
+  for (const s of seats) {
+    const n = name(s);
+    if (!n || !startsWith(lower, n) || !/^[*_]*\s*,/u.test(body.slice(n.length))) continue;
+    if (!best || n.length > name(best).length) best = s;
+  }
+  if (!best) return undefined;
+  const rest = lower.slice(name(best).length).replace(/^[*_\s,]+/u, "").replace(/^and\s+/u, "");
+  return seats.some((s) => s !== best && name(s) && startsWith(rest, name(s))) ? undefined : best;
+}
+
+/**
  * A message ending with your own name ("…, Bill"): an aside to the readers, which no
  * participant sees. The message without the name, or undefined if it doesn't end with it alone.
  * A participant called by the same words wins, as do "privately", "team" and the rest.
@@ -1516,7 +1598,7 @@ export function readAside(text: string, humanName: string, seats: Seat[]): strin
   const name = humanName.trim().toLowerCase();
   if (!name) return undefined;
   const a = readAddress(text, seats);
-  if (a.seats.length || a.everyone || a.privately) return undefined;
+  if ((a.seats.length && !a.leading) || a.everyone || a.privately) return undefined; // "Claude, Grok always says this, Bill." is still an aside
   const tail = lastWordEnd(text);
   const start = tail - name.length;
   if (start < 0 || text.slice(start, tail).toLowerCase() !== name || isWordChar(text[start - 1])) return undefined;
@@ -1581,11 +1663,34 @@ export function nameSlips(text: string, seats: Seat[]): NameSlip[] {
     const exact = nameEndingAt(text, pos, seats);
     const slip = exact ? undefined : slipEndingAt(text, pos, seats, called);
     const seat = exact?.seat ?? slip?.seat;
-    if (!seat) return slips;
+    if (!seat) break;
     called.push(seat);
     if (slip) slips.unshift(slip);
     pos = skipSeparators(text, exact?.start ?? slip!.start);
   }
+  if (called.length || readAddress(text, seats).seats.length) return slips;
+  // Nothing at the end: the name at the start ("Claud, what say you…"), by the same rule.
+  const first = slipAtStart(text, seats);
+  return first ? [first] : [];
+}
+
+/**
+ * The words before the first comma of a message, if they look like a misspelled participant's
+ * name ("Claud, what say you…"): the same slips as at the end, for one name, not a list.
+ */
+function slipAtStart(text: string, seats: Seat[]): NameSlip | undefined {
+  const start = /^[\s*_@"'“‘(]*/u.exec(text)![0].length;
+  const head = /^([^,\n]*?)[*_]*\s*,/u.exec(text.slice(start));
+  if (!head || !head[1]!.trim()) return undefined;
+  const words = head[1]!.trim();
+  let best: { slip: NameSlip; d: number } | undefined;
+  for (const seat of seats) {
+    const name = seat.name.trim().toLowerCase().replace(/\s+/g, " ");
+    if (!name) continue;
+    const d = slipsFromName(words.toLowerCase().replace(/\s+/g, " "), name);
+    if (d !== undefined && (!best || d < best.d)) best = { slip: { start, end: start + words.length, seat }, d };
+  }
+  return best?.slip;
 }
 
 /** The message with its misspelled names put right. */

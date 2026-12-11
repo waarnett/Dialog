@@ -27,6 +27,9 @@ import {
   uniqueSeatName,
   seatColorFor,
   addressedSeat,
+  handOffLine,
+  timesHandedTo,
+  HAND_OFF_LIMIT,
   addresseeLabel,
   DEFAULT_HOUSE_RULES,
   HOUSE_RULES_OCT29,
@@ -523,6 +526,35 @@ test("a message ending with a participant's name is addressed to it", () => {
   assert.equal(to(""), undefined);
 });
 
+test("a reply's last line \"@Name\" asks that participant to reply next, and comes off", () => {
+  const seat = (id: string, name: string) => ({ id, name, model: "m", role: "", effort: "default" as const, color: "#000" });
+  const seats = [seat("A", "Claude"), seat("B", "Grok"), seat("C", "Claude 2")];
+  const read = (text: string, from = "A") => {
+    const h = handOffLine(text, from, seats);
+    return h && { text: h.text, to: h.seat?.id };
+  };
+  assert.deepEqual(read("What's your actual pick?\n\n@Grok"), { text: "What's your actual pick?", to: "B" });
+  assert.deepEqual(read("Pick one.\n@grok  \n\n"), { text: "Pick one.", to: "B" }, "case and blank lines after don't matter");
+  assert.deepEqual(read("Pick one.\n\n**@Grok**"), { text: "Pick one.", to: "B" }, "emphasis around it");
+  assert.deepEqual(read("Pick one.\n\n@ Claude 2."), { text: "Pick one.", to: "C" });
+  assert.deepEqual(read("Done.\n\n@Claude"), { text: "Done.", to: undefined }, "its own name: the line comes off, no one is asked");
+  assert.equal(read("Grok, what's your actual pick?"), undefined, "a question by name isn't enough");
+  assert.equal(read("I agree with @Grok here."), undefined, "not alone on the line");
+  assert.equal(read("@Grok\n\nI agree."), undefined, "not the last line");
+  assert.equal(read("Pick one.\n\n@Grok and @Claude 2"), undefined, "one name only");
+  assert.equal(read("Pick one.\n\n@Bill"), undefined, "you are no participant");
+  assert.equal(read(""), undefined);
+});
+
+test("the brake: how many times a participant has been asked by others since your last message", () => {
+  const e = (speaker: string, extra: object = {}) => ({ id: Math.random().toString(), speaker, speakerName: speaker, text: "x", time: "", ...extra }) as never;
+  const toB = { addressedTo: { seatId: "B", name: "Grok" } };
+  const entries = [e("A", toB), e("human"), e("A", toB), e("B"), e("human", { aside: true }), e("A", toB), e("A", { ...toB, privateWith: ["B"] }), e("stage")];
+  assert.equal(timesHandedTo(entries, "B"), 2, "since your last message; an aside and private replies don't count");
+  assert.equal(timesHandedTo(entries, "A"), 0);
+  assert.equal(HAND_OFF_LIMIT, 3);
+});
+
 test("“team” at the end calls on everyone; “independently, team” on each separately; slips forgiven", () => {
   // In turn
   for (const t of ["What do you all think, team?", "what do you think team", "Thoughts, TEAM!", "team"]) assert.equal(teamCall(t), "in turn", t);
@@ -590,6 +622,28 @@ test("the words meant for Dialog come off the end of the message; the sentence's
   assert.equal(addresseeLabel({ everyone: "independently" }, true), "to everyone, each replying without seeing the others' replies");
 });
 
+test("a name and a comma at the start of your message ask that participant, when the end names no one; the name stays", () => {
+  const seat = (id: string, name: string) => ({ id, name, model: "m", role: "", effort: "default", color: "#000" });
+  const seats = [seat("A", "Claude"), seat("B", "Claude 2"), seat("G", "Grok")];
+  const read = (t: string) => {
+    const a = readAddress(t, seats);
+    return [a.text, a.seats.map((x) => x.id).join(" ") || null, Boolean(a.leading), Boolean(a.privately)];
+  };
+  assert.deepEqual(read("Claude, what say you on these points"), ["Claude, what say you on these points", "A", true, false]);
+  assert.deepEqual(read("claude 2, your view?"), ["claude 2, your view?", "B", true, false], "case; the longest name");
+  assert.deepEqual(read("**Grok**, really?"), ["**Grok**, really?", "G", true, false], "emphasis around it");
+  assert.deepEqual(read("Claude, you're wrong. Grok?"), ["Claude, you're wrong.", "G", false, false], "the end wins");
+  assert.deepEqual(read("Claude, your views, team"), ["Claude, your views", null, false, false], "and so does “team”");
+  assert.deepEqual(read("Claude, keep this between us, privately"), ["Claude, keep this between us", "A", true, true]);
+  assert.deepEqual(read("Claude, answer in one sentence only"), ["Claude, answer in one sentence only", "A", true, false], "“only” alone is just a word");
+  assert.deepEqual(read("Claude's point is good"), ["Claude's point is good", null, false, false], "a possessive");
+  assert.deepEqual(read("Claude makes a fair point"), ["Claude makes a fair point", null, false, false], "no comma");
+  assert.deepEqual(read("Claude, Grok, what do you think"), ["Claude, Grok, what do you think", null, false, false], "a list asks no one");
+  assert.deepEqual(read("Claude and Grok, what do you think"), ["Claude and Grok, what do you think", null, false, false]);
+  assert.deepEqual(read("Claudette, hi"), ["Claudette, hi", null, false, false], "not part of a longer word");
+  assert.equal(readAside("Claude, Grok always says this, Bill.", "Bill", seats), "Claude, Grok always says this.", "your name at the end is still an aside");
+});
+
 test("a list of names at the end asks just those participants, in the order named", () => {
   const seat = (id: string, name: string) => ({ id, name, model: "m", role: "", effort: "default", color: "#000" });
   const seats = [seat("A", "Claude"), seat("B", "Claude 2"), seat("G", "Grok"), seat("M", "Gemini Pro"), seat("O", "GPT")];
@@ -654,6 +708,20 @@ test("a name at the end that looks misspelled is found, and can be corrected", (
   assert.equal(fix("What do you think, Grk?"), "What do you think, Grok?");
   assert.equal(fix("Views, clude and Grk, independently."), "Views, Claude and Grok, independently.");
   assert.equal(readAddress(fix("Your view, Grk, privately"), seats).seats[0]!.id, "G", "then it reads like the name itself");
+
+  // At the start, by the same rule, when the end names no one.
+  assert.deepEqual(found("Claud, what say you on these points"), [["Claud", "A"]]);
+  assert.deepEqual(found("**Gemni Pro**, your view?"), [["Gemni Pro", "M"]], "emphasis around it");
+  assert.deepEqual(found("Nemtorn, your view"), [["Nemtorn", "N"]]);
+  assert.deepEqual(found("Clude, keep this between us, privately"), [["Clude", "A"]]);
+  assert.deepEqual(found("Clude, you're wrong. Grok?"), [], "the end names someone");
+  assert.deepEqual(found("Clude, your views, team"), [], "or everyone");
+  assert.deepEqual(found("Claude, what say you"), [], "spelled right");
+  assert.deepEqual(found("Cloud, what say you"), [], "two slips is too far");
+  assert.deepEqual(found("Get, set, go"), [], "nor is a real word taken for a short name");
+  assert.deepEqual(found("Well, Claud is right"), [], "only the words before the first comma");
+  assert.equal(fix("Claud, what say you"), "Claude, what say you");
+  assert.equal(readAddress(fix("Claud, what say you"), seats).seats[0]!.id, "A", "then it reads like the name itself");
 });
 
 // ---------------------------------------------------------------------------

@@ -72,6 +72,10 @@ import {
   settleChanges,
   sleepsLine,
   stageEntry,
+  handOffLimitLine,
+  handOffLine,
+  HAND_OFF_LIMIT,
+  timesHandedTo,
   wakesLine,
 } from "./engine";
 import { fetchLocalModels, isLocalModel, LOCAL_EXAMPLE } from "./lmstudio";
@@ -126,8 +130,10 @@ const busy = new Map<string, { entryId: string; controller: AbortController }>()
  * one after another, or (`parallel`, for an independent round) all at once.
  */
 let round: { cancelled: boolean; parallel: boolean } | null = null;
-/** Is a reply (or a round of them) under way? */
-const occupied = () => busy.size > 0 || round !== null;
+/** Participants asking one another to reply next ("…, Grok?" at the end of a reply): see followHandOffs. */
+let chain: { cancelled: boolean } | null = null;
+/** Is a reply (or a round of them, or a chain) under way? */
+const occupied = () => busy.size > 0 || round !== null || chain !== null;
 /** Is this entry a reply still arriving? */
 const arriving = (entryId: string) => [...busy.values()].some((b) => b.entryId === entryId);
 const canStore = store.storageWorks();
@@ -168,7 +174,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.32.7";
+const VERSION = "2.32.10";
 
 const els = {
   transcript: byId("transcript"),
@@ -1373,6 +1379,12 @@ function takeFiles(entry: Entry, raw: string): void {
   const split = splitFiles(raw);
   entry.text = split.text.trim();
   if (split.files.length) entry.made = split.files.map(madeFileFrom);
+  // A last line "@Grok" asks Grok to reply next: it comes off, and the reply is marked "(to Grok)".
+  const handOff = handOffLine(entry.text, entry.speaker, settings.seats);
+  if (handOff) {
+    entry.text = handOff.text;
+    if (handOff.seat && !entry.independent) entry.addressedTo = { seatId: handOff.seat.id, name: handOff.seat.name };
+  }
 }
 
 /**
@@ -1536,6 +1548,7 @@ async function speak(
 /** Stop everything under way: every reply arriving, and the rest of any round. */
 function stopAll(): void {
   if (round) round.cancelled = true;
+  if (chain) chain.cancelled = true;
   for (const b of busy.values()) b.controller.abort();
 }
 
@@ -1545,6 +1558,7 @@ function stopAll(): void {
  */
 function stopSeat(seatId: string): void {
   if (round && !round.parallel) round.cancelled = true;
+  if (chain) chain.cancelled = true;
   busy.get(seatId)?.controller.abort();
 }
 
@@ -1571,17 +1585,19 @@ function roundOrder(): Seat[] {
  *   the round's order and fill in together; the round ends when the last one does. A
  *   card's Stop ends only that participant's reply.
  * With `privateTo` (a private exchange with several), every reply is private to them.
+ * The last reply of a round taken in turn, if the round wasn't stopped (for followHandOffs).
  */
-async function runRound(call: TeamCall, order?: Seat[], privateTo?: string[]): Promise<void> {
+async function runRound(call: TeamCall, order?: Seat[], privateTo?: string[]): Promise<Entry | undefined> {
   const named = Boolean(order); // participants you named are asked even if asleep
   order ??= roundOrder();
-  if (occupied() || !ensureKey(order)) return;
-  if (!order.length) return;
+  if (occupied() || !ensureKey(order)) return undefined;
+  if (!order.length) return undefined;
   const parallel = call === "independently";
   const r = { cancelled: false, parallel };
   round = r;
   try {
     let first = true;
+    let last: Entry | undefined;
     const started: Promise<Entry | undefined>[] = [];
     for (const seat of order) {
       if (r.cancelled) break;
@@ -1591,9 +1607,10 @@ async function runRound(call: TeamCall, order?: Seat[], privateTo?: string[]): P
       const options = { useComposer: first, independent: parallel, alongside: parallel }; // your message goes in once, before the first reply
       first = false;
       if (parallel) started.push(speak(seat.id, privateTo, options)); // started now; waited for below
-      else await speak(seat.id, privateTo, options);
+      else last = await speak(seat.id, privateTo, options);
     }
     await Promise.allSettled(started);
+    return parallel || r.cancelled ? undefined : last;
   } finally {
     round = null;
     updateSeatStatus();
@@ -1605,7 +1622,42 @@ async function runRound(call: TeamCall, order?: Seat[], privateTo?: string[]): P
 async function retry(failed: Entry): Promise<void> {
   if (occupied()) return;
   session.entries = session.entries.filter((x) => x.id !== failed.id);
-  await speak(failed.speaker, privateGroup(failed), { useComposer: false });
+  await followHandOffs(await speak(failed.speaker, privateGroup(failed), { useComposer: false }));
+}
+
+/**
+ * A reply ending with a line asking another participant ("@Grok", see takeFiles): that one
+ * replies next, as if you had asked, and so on while each reply asks someone. Only open
+ * replies count, given on their own or last in a round taken in turn. The chain ends when a
+ * reply asks no one, when you write (an aside doesn't count), or with Stop; and each
+ * participant is asked by others at most HAND_OFF_LIMIT times between your messages.
+ */
+async function followHandOffs(reply: Entry | undefined): Promise<void> {
+  if (!reply || chain) return;
+  const c = { cancelled: false };
+  chain = c;
+  try {
+    while (reply && !c.cancelled && reply.status === "done" && !reply.privateWith && !reply.independent) {
+      const at = session.entries.indexOf(reply);
+      if (at < 0 || session.entries.slice(at + 1).some((e) => e.speaker === "human" && !e.aside)) return; // cleared, or you've written since
+      const to = reply.addressedTo;
+      const next = to && "seatId" in to ? seatById(to.seatId) : undefined;
+      if (!next?.model.trim()) return;
+      const asked = session.entries.filter((e) => e !== reply);
+      if (timesHandedTo(asked, next.id) >= HAND_OFF_LIMIT) {
+        session.entries.push(stageEntry({ text: handOffLimitLine(next.name, settings.humanName) }, settings.humanName, new Date().toISOString()));
+        persist();
+        renderTranscript();
+        return;
+      }
+      reply = await speak(next.id, undefined, { useComposer: false });
+    }
+  } finally {
+    if (chain === c) chain = null;
+    renderTranscript();
+    updateSeatStatus();
+    updateComposerState();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1787,7 +1839,7 @@ function updateComposerState(): void {
     els.composerHint.replaceChildren(`${ASK_KEY} adds, then `, name(next), " replies", justAdds());
     els.composerHint.title =
       `Return adds your message to the conversation, then ${next.name}` +
-      (named ? ", named at the end of your message," : ", the last to speak,") +
+      (named ? (a?.leading ? ", named at the start of your message," : ", named at the end of your message,") : ", the last to speak,") +
       ` replies. End with several names to ask just those, or with “team” to have everyone reply in turn. ${ADD_KEY} (or Add to conversation) just adds it, without asking anyone.` +
       newline;
   } else {
@@ -1877,7 +1929,7 @@ async function sendAndAsk(): Promise<void> {
   }
   if (!a.seats.length && !everyone) {
     const next = previousSpeaker();
-    if (next) await speak(next.id); // Speak adds what you've typed first
+    if (next) await followHandOffs(await speak(next.id)); // Speak adds what you've typed first
     else submitComposer();
     return;
   }
@@ -1896,9 +1948,9 @@ async function sendAndAsk(): Promise<void> {
   if (a.text || files) addHumanEntry(a.text, undefined, files, to, false, typed);
   els.composerText.value = "";
   updateComposerState();
-  if (everyone) await runRound(everyone); // "…, team"
-  else if (a.seats.length > 1) await runRound(a.call ?? "in turn", a.seats); // "…, Claude and Grok"
-  else await speak(a.seats[0]!.id); // "…, Grok"
+  if (everyone) await followHandOffs(await runRound(everyone)); // "…, team"
+  else if (a.seats.length > 1) await followHandOffs(await runRound(a.call ?? "in turn", a.seats)); // "…, Claude and Grok"
+  else await followHandOffs(await speak(a.seats[0]!.id)); // "…, Grok"
 }
 
 /**
@@ -2187,7 +2239,7 @@ function seatCard(seat: Seat): HTMLElement {
 
   const roleSummary = h("summary", {}, seat.role.trim() ? "Role (set)" : "Role (none)");
 
-  const speakBtn = h("button", { class: "speak primary", type: "button", onclick: () => void speak(seat.id) }, "Speak");
+  const speakBtn = h("button", { class: "speak primary", type: "button", onclick: () => void speak(seat.id).then(followHandOffs) }, "Speak");
   const stopBtn = h("button", { class: "danger", type: "button", hidden: true, onclick: () => stopSeat(seat.id) }, "Stop");
   const copyBtn = h(
     "button",

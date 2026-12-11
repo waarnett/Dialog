@@ -203,13 +203,19 @@ keypress never pays for a reply.
 | "privately"                | "…, Grok, privately"                | As without "privately", but only those named see it (see Private messages).  |
 | "only"                     | "…, Grok only"                      | The same as "privately", right after a name, names or "team".                |
 | your own name              | "…Grok always says this, Bill."     | No participant sees it: an aside (see Asides to the readers).                |
-| nothing of these           | "…that's my view."                  | Whoever spoke last replies.                                                  |
+| nothing of these           | "…that's my view."                  | Whoever spoke last replies, unless your message starts with a name (below).  |
 
 - **These words are for Dialog, not part of your message.** Dialog takes them off ("What do
   you think, Grok?" becomes "What do you think?") and marks your message with a stage
   direction instead: "(to Grok)", "(to everyone, in turn)". The participants are told the
   same in plain words, so everyone knows whom you asked.
-- **Only the last word counts,** so "I agree with Claude." asks Claude. Case and
+- **Or start with a name and a comma:** "Claude, what say you on these points" asks Claude,
+  when the end names no one (the end wins: "Claude, you're wrong. Grok?" asks Grok). The
+  name stays in your message, which is marked "(to Claude)". It must be one name with a
+  comma after it: "Claude's point is good", "Claude makes a fair point" and "Claude, Grok,
+  what do you think?" ask no one (for several, end with their names). It works with
+  "privately" at the end too: "Claude, keep this between us, privately".
+- **At the end, only the last word counts,** so "I agree with Claude." asks Claude. Case and
   punctuation don't matter, and the longest matching name wins ("…Claude 2" asks Claude 2).
   Separate several names with spaces, commas, "and", "&", "+" or "/".
 - **"parallel"** and **"in parallel"** mean the same as "independently", before or after the
@@ -217,11 +223,12 @@ keypress never pays for a reply.
   independent round; the note beside the button shows this before you press Return.
 - Small typing slips are forgiven ("tema", "independantly", "paralel", "privatly"), but
   real words that are close are not: "…in the long term." starts no round.
-- **A misspelled name** ("…what do you think, Grk?") gets a question: "Did you mean Grok?" OK
+- **A misspelled name** ("…what do you think, Grk?", or "Grk, what do you think?" when the
+  end names no one) gets a question: "Did you mean Grok?" OK
   reads it as the name; Cancel sends your message as you wrote it. You're only asked when the
   name would count: not while others are replying, or when ⌘↩ just adds your message (unless
   it ends with "privately").
-- With no name at the end, Return asks the last participant who spoke openly and is awake.
+- With no name at the end or the start, Return asks the last participant who spoke openly and is awake.
   If nobody has spoken yet, Return only adds your message.
 
 ### Rounds
@@ -241,6 +248,39 @@ keypress never pays for a reply.
   independent round, each card's Stop ends only that reply. A failed reply is skipped and
   the round goes on.
 - A round costs about as much as all its replies together.
+
+### Participants asking each other
+
+A participant can ask another to reply next. It decides when, and says so by ending its reply
+with a line of its own holding just "@" and that participant's name:
+
+```
+…What's your actual pick, and does the vector framing change it?
+
+@Gemma
+```
+
+Dialog takes the line off, marks the reply "(to Gemma)", and Gemma replies straight away, as
+if you had asked. If Gemma's reply ends with such a line too, that participant replies next,
+and so on. Every participant is told how this works, and also that when you ask one to
+review, check or critique what another said, the two should go back and forth this way until
+they agree, or until it's clear they won't, and then say where they still differ.
+
+- **Only that line counts.** A question to someone by name in the text asks no one, so the
+  participants, not Dialog, judge when they want an answer. The line names one participant,
+  not the one writing it. While the reply is arriving you may see the line; it goes when the
+  reply ends.
+- It works for a reply on its own, and for the last reply of a round taken in turn. A
+  reply in the middle of a round, in an independent round or in a private exchange asks no
+  one, though the line still comes off.
+- **The brake:** between two of your messages, each participant can be asked by the others at
+  most 3 times. A fourth request isn't followed, and a stage direction says why. Asides don't
+  count as messages here.
+- **Stop** ends the reply under way and the whole chain. Writing a message ends it too: Return
+  while participants are replying just adds your message, and no one else is asked after it.
+- A sleeping participant who is asked wakes for that reply, as when you name it.
+- A participant is told about this when it joins a conversation. Participants that joined
+  before version 2.32 weren't told, so they don't ask; start a new conversation for that.
 
 ### Private messages
 

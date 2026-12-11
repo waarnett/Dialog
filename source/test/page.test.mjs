@@ -1603,6 +1603,88 @@ test("the send keys ask the participant named at the end of the message", async 
   const saved = await blobs.at(-1).text();
   assert.ok(saved.includes("best telescope for a beginner, Grok?") && saved.includes("Do you agree, claude."));
 
+  // A name and a comma at the start ask that participant too, when the end names no one; the name stays.
+  type("Grok, what say you on these points");
+  assert.equal(hint(), "Enter adds, then Grok replies · Ctrl+Enter just adds");
+  assert.match($("#composer-hint").title, /named at the start of your message/);
+  replies.push({ pieces: ["They hold."], cost: 0.001 });
+  sendKeys();
+  await until(() => notBusy() && entries().length === 8, "Grok replies");
+  assert.equal(chatCalls.at(-1).session_id, "dialog-B");
+  assert.equal(entries()[6].querySelector(".body").textContent.trim(), "Grok, what say you on these points");
+  assert.equal(entries()[6].querySelector(".direction").textContent, "(to Grok)");
+  assert.match(JSON.stringify(chatCalls.at(-1).messages), /Bill says \(to Grok\):\\nGrok, what say you on these points/);
+
+  await sleep(20);
+  assert.deepEqual(errors.map(String), [], "no script errors");
+});
+
+test("a participant ending its reply with “@Name” has that one reply next, each at most 3 times between your messages; Stop ends it", async () => {
+  const { w, d, chatCalls, replies, errors } = makeHarness();
+  const $ = (sel) => d.querySelector(sel);
+  const $$ = (sel) => [...d.querySelectorAll(sel)];
+  const entries = () => $$("#transcript .entry");
+  const notBusy = () => $$(".seat .speak").every((b) => !b.disabled && !b.hidden);
+  const said = (call) => call.messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n");
+  const type = (t) => {
+    $("#composer-text").value = t;
+    $("#composer-text").dispatchEvent(new w.Event("input", { bubbles: true }));
+  };
+  const enter = () => $("#composer-text").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  await until(() => $$(".seat").length === 2, "seats");
+
+  // Claude asks Grok, Grok asks Claude, and so on: each is asked 3 times, and a 4th request
+  // isn't followed; a stage direction says why.
+  for (let i = 0; i < 4; i++) {
+    replies.push({ pieces: [`Claude ${i}. What do you think?\n\n`, "@Grok"], cost: 0.001 });
+    if (i < 3) replies.push({ pieces: [`Grok ${i}. And you?\n@Claude`], cost: 0.001 });
+  }
+  type("Is light a wave, Claude?");
+  enter();
+  await until(() => notBusy() && chatCalls.length === 7, "the chain", 3000);
+  await sleep(30);
+  assert.equal(chatCalls.length, 7, "you, then 3 requests each");
+  assert.deepEqual(chatCalls.map((c) => c.session_id), ["dialog-A", "dialog-B", "dialog-A", "dialog-B", "dialog-A", "dialog-B", "dialog-A"]);
+  assert.match(said(chatCalls[1]), /Claude says \(to you\):\nClaude 0\. What do you think\?$/m, "Grok is told it was asked");
+  assert.match(said(chatCalls[2]), /Grok says \(to you\):/);
+  assert.match(said(chatCalls[1]), /Asking another participant:/, "and how it works");
+  const bodies = entries().map((e) => e.querySelector(".body")?.textContent.trim());
+  assert.equal(bodies[1], "Claude 0. What do you think?", "the line comes off");
+  assert.ok(!said({ messages: chatCalls[2].messages.filter((m) => m.role !== "system") }).includes("@"), "and no one sees it");
+  assert.equal(entries()[1].querySelector(".direction").textContent, "(to Grok)");
+  assert.equal(entries()[2].querySelector(".direction").textContent, "(to Claude)");
+  assert.equal(entries()[7].querySelector(".direction").textContent, "(to Grok)", "the request not followed is still marked");
+  assert.equal(entries().at(-1).querySelector(".body").textContent.trim(), "(Grok has been asked by other participants 3 times since Bill's last message, so isn't asked again until Bill writes.)");
+
+  // Your next message starts the count again; a mention asks no one.
+  replies.push({ pieces: ["As Claude said, it's both. Claude, do you agree?"], cost: 0.001 });
+  type("Grok?");
+  enter();
+  await until(() => notBusy() && chatCalls.length === 8, "Grok replies");
+  await sleep(30);
+  assert.equal(chatCalls.length, 8, "a question by name, without the line, asks no one");
+
+  // Stop ends the chain: Claude's reply, which would ask Grok, is stopped.
+  replies.push({ pieces: ["Claude.", " Maybe.", " What do you think?", "\n@Grok"], cost: 0.001, pause: true });
+  type("Claude?");
+  enter();
+  await until(() => entries().at(-1).textContent.includes("Claude."), "Claude begins");
+  $$(".seat")[0].querySelector("button.danger:not([aria-label])").click();
+  await until(() => notBusy(), "stopped");
+  await sleep(30);
+  assert.equal(chatCalls.length, 9, "no one else asked");
+
+  // Your message added while a reply is arriving ends the chain too.
+  replies.push({ pieces: ["Claude again.", "\n@Grok"], cost: 0.001, pause: true });
+  type("Once more, Claude?");
+  enter();
+  await until(() => entries().at(-1).textContent.includes("Claude again."), "Claude begins again");
+  type("Never mind.");
+  enter();
+  await until(() => notBusy(), "Claude done");
+  await sleep(30);
+  assert.equal(chatCalls.length, 10, "Grok not asked after your message");
+
   await sleep(20);
   assert.deepEqual(errors.map(String), [], "no script errors");
 });
