@@ -174,7 +174,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.32";
+const VERSION = "2.33.1";
 
 const els = {
   transcript: byId("transcript"),
@@ -2168,7 +2168,8 @@ function sleepingCard(seat: Seat): HTMLElement {
  * for it, or the logo doesn't load.
  */
 function makerLogo(maker: Maker): HTMLElement {
-  const initial = () => h("span", { class: "maker-logo initial", "aria-hidden": "true" }, maker.initial);
+  const unknown = maker.initial === "?" ? " unknown" : ""; // no maker to name: a larger question mark
+  const initial = () => h("span", { class: `maker-logo initial${unknown}`, "aria-hidden": "true" }, maker.initial);
   if (!maker.logo) return initial();
   const img = h("img", { class: "maker-logo", src: maker.logo, alt: "", width: 20, height: 20, referrerpolicy: "no-referrer" });
   img.addEventListener("error", () => img.replaceWith(initial()), { once: true });

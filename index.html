@@ -1416,6 +1416,12 @@
         background: color-mix(in srgb, var(--seat-color) 16%, #fff);
       }
 
+      /* No maker to go by: a question mark, large enough to read at a glance. */
+      .maker-logo.initial.unknown {
+        font-size: 1rem;
+        font-weight: 700;
+      }
+
       .model-button .chev {
         color: var(--muted);
       }
@@ -6451,7 +6457,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
             if (c !== null && c !== void 0 && c !== false) el.append(c);
           return el;
         }
-        var VERSION = "2.32";
+        var VERSION = "2.33.1";
         var els = {
           transcript: byId("transcript"),
           sessionCost: byId("session-cost"),
@@ -8378,8 +8384,9 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
         }
 
         function makerLogo(maker) {
+          const unknown = maker.initial === "?" ? " unknown" : "";
           const initial = () => h("span", {
-            class: "maker-logo initial",
+            class: `maker-logo initial${unknown}`,
             "aria-hidden": "true"
           }, maker.initial);
           if (!maker.logo) return initial();

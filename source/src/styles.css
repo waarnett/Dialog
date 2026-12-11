@@ -698,6 +698,8 @@ a.brand-version { color: var(--accent); text-underline-offset: 2px; }
   color: color-mix(in srgb, var(--seat-color) 80%, #000);
   background: color-mix(in srgb, var(--seat-color) 16%, #fff);
 }
+/* No maker to go by: a question mark, large enough to read at a glance. */
+.maker-logo.initial.unknown { font-size: 1rem; font-weight: 700; }
 .model-button .chev { color: var(--muted); }
 .seat-model-info { font-size: 0.8rem; color: var(--muted); margin-top: -0.15rem; overflow-wrap: anywhere; }
 .seat-model-info > span { display: block; }
