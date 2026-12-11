@@ -30,7 +30,7 @@ export const MAKER_LOGOS: Record<string, string> = {
   perplexity: OPENROUTER_ICON("Perplexity.png"),
   microsoft: OPENROUTER_ICON("Microsoft.svg"),
   nvidia: SITE_ICON("https://nvidia.com/"),
-  amazon: SITE_ICON("https://nova.amazon.com/"),
+  amazon: SITE_ICON("https://www.amazon.com/"), // the smile everyone knows, not Nova's star that OpenRouter shows
   minimax: SITE_ICON("https://minimaxi.com/"),
   stepfun: SITE_ICON("https://platform.stepfun.ai/"),
 };
