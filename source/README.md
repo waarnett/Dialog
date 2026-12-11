@@ -92,7 +92,8 @@ Each participant (a "seat") has a card on the right:
 
 - **Name**, in the seat's color: click it to rename. It is what the others see ("Skeptic
   says: …") and what appears in the conversation's margin. The logo of the model's maker
-  follows it.
+  follows it, then where the model runs: a small cloud for OpenRouter, a small computer for
+  LM Studio on this computer.
 - **The model button** opens the model picker: every OpenRouter model with its price
   (dollars per million tokens, input / output), plus LM Studio's models if you use them.
   Type a few words ("opus", "gemini pro") to narrow the list; **Sort** orders it by name or
@@ -589,9 +590,9 @@ OpenRouter participants can share a conversation.
    so stop it when you're done: `~/.lmstudio/bin/lms server stop`.
 3. In Settings, click the **LM Studio server** box: it fills in the usual address,
    http://localhost:1234.
-4. Press a seat's model button: LM Studio's models come first, marked "(LM Studio)", with
-   "loaded" beside those loaded now. One not loaded is loaded when first asked, which can
-   take a while.
+4. Press a seat's model button: LM Studio's models come first, with "this computer" beside
+   each, or "loaded" for those loaded now. A seat using one shows a small computer beside its
+   maker's logo. One not loaded is loaded when first asked, which can take a while.
 
 **Which browser:** Chrome works with the online Dialog; allow it to reach devices on your
 local network when it asks. Safari works only with a copy of `index.html` opened from your

@@ -158,8 +158,8 @@ test("LM Studio's model list: chat models only, which can see images, which are 
       assert.deepEqual(
         list.map((m) => [m.id, m.name, m.contextLength, m.inputModalities, m.local]),
         [
-          ["lmstudio/google/gemma-4-31b-qat", "Gemma 4 31B QAT (LM Studio)", 8192, ["text", "image"], { loaded: true }],
-          ["lmstudio/qwen/qwen3.8-27b", "Qwen3.8 27B (LM Studio)", 131072, ["text"], { loaded: false }],
+          ["lmstudio/google/gemma-4-31b-qat", "Gemma 4 31B QAT", 8192, ["text", "image"], { loaded: true }],
+          ["lmstudio/qwen/qwen3.8-27b", "Qwen3.8 27B", 131072, ["text"], { loaded: false }],
         ],
       );
       assert.ok(list.every((m) => m.tools === false && m.inputPrice === 0 && m.outputPrice === 0));

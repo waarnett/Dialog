@@ -674,7 +674,9 @@ a.brand-version { color: var(--accent); text-underline-offset: 2px; }
 .model-button .model-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The maker's logo, on the card's top line right of the name, on a small white plate so
    dark logos show in dark mode; or its initial. */
-.maker-slot { display: inline-flex; flex: none; }
+.maker-slot { display: inline-flex; flex: none; align-items: center; gap: 0.3rem; }
+/* Where the model runs: a small computer (LM Studio) or cloud (OpenRouter), beside the maker's logo. */
+.model-place { display: inline-flex; flex: none; margin-left: 0.3rem; color: var(--muted); }
 .maker-slot:empty { display: none; }
 .maker-logo {
   flex: none;

@@ -174,7 +174,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.34";
+const VERSION = "2.35.2";
 
 const els = {
   transcript: byId("transcript"),
@@ -2152,7 +2152,7 @@ function sleepingCard(seat: Seat): HTMLElement {
       "div",
       { class: "seat-head" },
       h("span", { class: "seat-name", title: seat.model }, seat.name),
-      ...(seat.model.trim() ? [makerLogo(makerOf(seat.model, modelInfo(seat.model)?.name))] : []),
+      ...modelMarks(seat.model, modelInfo(seat.model)?.name),
       h("span", { class: "head-gap" }),
       stopBtn,
       h("label", { class: "sleep", title: "Uncheck to wake this participant and unfold its card." }, sleep, "Sleep"),
@@ -2160,6 +2160,26 @@ function sleepingCard(seat: Seat): HTMLElement {
   );
   seatControls.set(seat.id, { card, stop: stopBtn, sleep });
   return card;
+}
+
+// Where a model runs, shown beside its maker's logo: on this computer (LM Studio) or in the cloud (OpenRouter).
+const COMPUTER_ICON =
+  '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.2"/><path d="M5.5 14h5M8 11v3"/></svg>';
+const CLOUD_ICON =
+  '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M4.6 12.5h7.1a2.8 2.8 0 0 0 .4-5.6 4 4 0 0 0-7.7-.9 3.25 3.25 0 0 0 .2 6.5z"/></svg>';
+
+/** The maker's logo, then a small computer (LM Studio, on this computer) or cloud (OpenRouter). */
+function modelMarks(modelId: string, modelName?: string): HTMLElement[] {
+  if (!modelId.trim()) return [];
+  const local = isLocalModel(modelId);
+  const place = h("span", {
+    class: `model-place ${local ? "local" : "cloud"}`,
+    title: local ? "Runs in LM Studio, on this computer" : "Runs in the cloud, through OpenRouter",
+    role: "img",
+    "aria-label": local ? "On this computer" : "In the cloud",
+  });
+  place.innerHTML = local ? COMPUTER_ICON : CLOUD_ICON;
+  return [makerLogo(makerOf(modelId, modelName)), place];
 }
 
 /**
@@ -2191,8 +2211,8 @@ function seatCard(seat: Seat): HTMLElement {
 
   const refreshModel = () => {
     const m = modelInfo(seat.model);
-    // The maker's logo on the card's top line, to the right of the seat's name.
-    logoSlot.replaceChildren(...(seat.model.trim() ? [makerLogo(makerOf(seat.model, m?.name))] : []));
+    // The maker's logo on the card's top line, to the right of the seat's name, and where the model runs.
+    logoSlot.replaceChildren(...modelMarks(seat.model, m?.name));
     modelBtn.replaceChildren(
       h("span", { class: "model-name" }, m?.name ?? (seat.model || "Choose a model…")),
       h("span", { class: "chev", "aria-hidden": "true" }, "▾"),

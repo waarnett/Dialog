@@ -2534,7 +2534,10 @@ test("LM Studio: a dialog with only local models needs no OpenRouter key; the pi
   await until(() => /In LM Studio on this computer, loaded/.test(info(0)), "LM Studio's list");
   assert.match(info(0), /^lmstudio\/google\/gemma-4-31b-qat/);
   assert.match(info(0), /No web search or page reading/);
-  assert.equal(seats()[0].querySelector(".model-button .model-name").textContent, "Gemma 4 31B QAT (LM Studio)");
+  assert.equal(seats()[0].querySelector(".model-button .model-name").textContent, "Gemma 4 31B QAT");
+  assert.equal(seats()[0].querySelector(".maker-slot .model-place").getAttribute("aria-label"), "On this computer", "a computer beside the maker's logo");
+  assert.ok(seats()[0].querySelector(".maker-slot .maker-logo"));
+  assert.ok(seats().slice(1).every((c) => c.querySelector(".model-place.cloud")), "a cloud for OpenRouter's");
   assert.equal(seats()[0].querySelector('select[aria-label="Thinking level"]').disabled, true);
 
   // Gemma replies, from LM Studio, without the OpenRouter key or OpenRouter's extras.
@@ -2555,7 +2558,7 @@ test("LM Studio: a dialog with only local models needs no OpenRouter key; the pi
   $("#btn-add-seat").click();
   await until(() => /from LM Studio, listed first/.test($("#model-count").textContent), "both lists in the picker");
   const rows = $$("#model-results .model-row");
-  assert.deepEqual(rows.slice(0, 2).map((r) => r.querySelector(".m-name").textContent), ["Gemma 4 31B QAT (LM Studio)", "Qwen3.8 27B (LM Studio)"]);
+  assert.deepEqual(rows.slice(0, 2).map((r) => r.querySelector(".m-name").textContent), ["Gemma 4 31B QAT", "Qwen3.8 27B"]);
   assert.deepEqual(rows.slice(0, 2).map((r) => r.querySelector(".m-price").textContent), ["loaded", "this computer"]);
   assert.equal(rows.length, 4, "two of LM Studio's, two of OpenRouter's");
   assert.match($("#model-count").textContent, /2 of 2 from LM Studio, listed first\./);

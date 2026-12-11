@@ -99,7 +99,7 @@ export async function fetchLocalModels(address: string): Promise<ModelInfo[]> {
     const context = typeof v.loaded_context_length === "number" ? v.loaded_context_length : typeof v.max_context_length === "number" ? v.max_context_length : 0;
     out.push({
       id: LOCAL_PREFIX + v.id,
-      name: `${localModelName(v.id)} (LM Studio)`,
+      name: localModelName(v.id),
       inputPrice: 0,
       outputPrice: 0,
       contextLength: context,

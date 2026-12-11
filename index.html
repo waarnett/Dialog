@@ -1386,6 +1386,16 @@
       .maker-slot {
         display: inline-flex;
         flex: none;
+        align-items: center;
+        gap: 0.3rem;
+      }
+
+      /* Where the model runs: a small computer (LM Studio) or cloud (OpenRouter), beside the maker's logo. */
+      .model-place {
+        display: inline-flex;
+        flex: none;
+        margin-left: 0.3rem;
+        color: var(--muted);
       }
 
       .maker-slot:empty {
@@ -2504,7 +2514,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
               .max_context_length : 0;
             out.push({
               id: LOCAL_PREFIX + v.id,
-              name: `${localModelName(v.id)} (LM Studio)`,
+              name: localModelName(v.id),
               inputPrice: 0,
               outputPrice: 0,
               contextLength: context,
@@ -6458,7 +6468,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
             if (c !== null && c !== void 0 && c !== false) el.append(c);
           return el;
         }
-        var VERSION = "2.34";
+        var VERSION = "2.35.2";
         var els = {
           transcript: byId("transcript"),
           sessionCost: byId("session-cost"),
@@ -8364,8 +8374,7 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
                 class: "seat-name",
                 title: seat.model
               }, seat.name),
-              ...seat.model.trim() ? [makerLogo(makerOf(seat.model, modelInfo(seat.model)
-                ?.name))] : [],
+              ...modelMarks(seat.model, modelInfo(seat.model)?.name),
               h("span", {
                 class: "head-gap"
               }),
@@ -8382,6 +8391,24 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
             sleep
           });
           return card;
+        }
+        var COMPUTER_ICON =
+          '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="1.5" y="2.5" width="13" height="8.5" rx="1.2"/><path d="M5.5 14h5M8 11v3"/></svg>';
+        var CLOUD_ICON =
+          '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M4.6 12.5h7.1a2.8 2.8 0 0 0 .4-5.6 4 4 0 0 0-7.7-.9 3.25 3.25 0 0 0 .2 6.5z"/></svg>';
+
+        function modelMarks(modelId, modelName) {
+          if (!modelId.trim()) return [];
+          const local = isLocalModel(modelId);
+          const place = h("span", {
+            class: `model-place ${local ? "local" : "cloud"}`,
+            title: local ? "Runs in LM Studio, on this computer" :
+              "Runs in the cloud, through OpenRouter",
+            role: "img",
+            "aria-label": local ? "On this computer" : "In the cloud"
+          });
+          place.innerHTML = local ? COMPUTER_ICON : CLOUD_ICON;
+          return [makerLogo(makerOf(modelId, modelName)), place];
         }
 
         function makerLogo(maker) {
@@ -8428,8 +8455,7 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
           });
           const refreshModel = () => {
             const m = modelInfo(seat.model);
-            logoSlot.replaceChildren(...seat.model.trim() ? [makerLogo(makerOf(seat.model, m
-              ?.name))] : []);
+            logoSlot.replaceChildren(...modelMarks(seat.model, m?.name));
             modelBtn.replaceChildren(
               h("span", {
                 class: "model-name"
