@@ -1561,10 +1561,9 @@ test("the send keys ask the participant named at the end of the message", async 
   sendKeys();
   await until(() => notBusy() && entries().length === 4, "Claude replies");
   assert.equal(chatCalls.at(-1).session_id, "dialog-A");
-  assert.equal(entries()[2].querySelector(".body").textContent.trim(), "Do you agree.", "the name is for Dialog, not part of the message");
+  assert.equal(entries()[2].querySelector(".body").textContent.trim(), "Do you agree, claude.", "the name stays in the message");
   assert.equal(entries()[2].querySelector(".direction").textContent, "(to Claude)");
-  assert.match(JSON.stringify(chatCalls.at(-1).messages), /Bill says \(to Claude\):\\nDo you agree\./);
-  assert.ok(!JSON.stringify(chatCalls).includes("agree, claude"), "the words as typed never reach a participant");
+  assert.match(JSON.stringify(chatCalls.at(-1).messages), /Bill says \(to Claude\):\\nDo you agree, claude\./);
 
   // ⌘↩ (Ctrl+Enter here) just adds, even with a name at the end.
   type("Interesting, Grok");
@@ -1740,7 +1739,7 @@ test("asides to the readers: “…, Bill” or To: Aside adds the message in it
   sendKeys();
   await until(() => notBusy() && entries().length === 6, "Claude replies");
   const seen = JSON.stringify(chatCalls.at(-1).messages);
-  assert.ok(seen.includes("A small Dobsonian.") && seen.includes("Do you agree?"));
+  assert.ok(seen.includes("A small Dobsonian.") && seen.includes("Do you agree, Claude?"));
   assert.ok(!seen.includes("always says") && !seen.includes("Claude next"), "asides left out");
 
   await sleep(20);
@@ -1974,9 +1973,9 @@ test("Sleep: the card folds to the end and sits out “team” rounds; names at 
   enter();
   await until(() => notBusy() && entries().length === 8, "the listed pair");
   assert.deepEqual(speakers().slice(-3), ["Bill", "Grok", "Claude 2"]);
-  assert.equal(entries().at(-3).querySelector(".body").textContent.trim(), "Compare those.");
+  assert.equal(entries().at(-3).querySelector(".body").textContent.trim(), "Compare those, Grok and Claude 2.");
   assert.equal(entries().at(-3).querySelector(".direction").textContent, "(to Grok and Claude 2, in turn)");
-  assert.match(JSON.stringify(chatCalls.at(-2).messages), /Bill says \(to Grok and Claude 2, each replying in turn\):\\nCompare those\./);
+  assert.match(JSON.stringify(chatCalls.at(-2).messages), /Bill says \(to Grok and Claude 2, each replying in turn\):\\nCompare those, Grok and Claude 2\./);
   assert.match(JSON.stringify(chatCalls.at(-1).messages), /L-ONE/, "in turn: the second sees the first");
 
   // A list may name a sleeping participant, and may be “independently”.
@@ -2444,11 +2443,11 @@ test("a message ending with “privately” is private to whom it's for, by Retu
   replies.push({ pieces: ["Understood."], cost: 0.001 });
   enter();
   await until(() => notBusy() && entries().length === 2, "Grok's private reply");
-  assert.equal(body(0), "Be contrarian.");
+  assert.equal(body(0), "Be contrarian, Grok.");
   assert.deepEqual([dir(0), dir(1)], ["(privately, to Grok)", "(privately, to Bill)"]);
   assert.ok(entries().every((e) => e.classList.contains("private")));
   assert.equal(chatCalls[0].session_id, "dialog-B");
-  assert.match(JSON.stringify(chatCalls[0].messages), /Bill says \(privately, only you can see this\):\\nBe contrarian\./);
+  assert.match(JSON.stringify(chatCalls[0].messages), /Bill says \(privately, only you can see this\):\\nBe contrarian, Grok\./);
 
   // Several: a private exchange of their own, in turn; Claude 2 sees none of it.
   type("Compare notes, Claude and Grok, privately");
@@ -2835,7 +2834,7 @@ test("a misspelled name at the end of your message: you're asked, and OK treats 
   const pressReturn = (opts = {}) => $("#composer-text").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...opts }));
   const seen = () => JSON.stringify(chatCalls.at(-1).messages);
 
-  // OK: Grok replies, and the name comes off the message as usual.
+  // OK: Grok replies, and the message has the name put right.
   replies.push({ pieces: ["Mine."], cost: 0.001 });
   type("What do you think, Grk?");
   pressReturn();
@@ -2844,7 +2843,7 @@ test("a misspelled name at the end of your message: you're asked, and OK treats 
   assert.match(asked[0], /Did you mean Grok instead of “Grk”\?/);
   assert.equal(entries()[0].querySelector(".direction").textContent, "(to Grok)");
   assert.equal(entries()[1].querySelector(".who").textContent, "Grok");
-  assert.match(seen(), /What do you think\?/);
+  assert.match(seen(), /What do you think, Grok\?/);
   assert.equal($("#composer-text").value, "", "the box is empty");
 
   // Several at once, in one question.

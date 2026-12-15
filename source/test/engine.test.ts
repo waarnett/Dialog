@@ -595,17 +595,17 @@ test("“team” at the end calls on everyone; “independently, team” on each
   assert.equal(editDistance("kitten", "sitting"), 3);
 });
 
-test("the words meant for Dialog come off the end of the message; the sentence's own punctuation stays", () => {
+test("names at the end stay in the message; “team” comes off, the sentence's own punctuation staying", () => {
   const seat = (id: string, name: string) => ({ id, name, model: "m", role: "", effort: "default", color: "#000" });
   const seats = [seat("A", "Claude"), seat("B", "Claude 2"), seat("G", "Grok")];
   const read = (t: string) => {
     const a = readAddress(t, seats);
     return [a.text, a.seats.length === 1 ? a.seats[0]!.id : (a.call ?? null)];
   };
-  assert.deepEqual(read("What do you think, Grok?"), ["What do you think?", "G"]);
-  assert.deepEqual(read("Over to you, Claude 2."), ["Over to you.", "B"]);
-  assert.deepEqual(read("Thoughts? Grok."), ["Thoughts?", "G"], "no doubled punctuation");
-  assert.deepEqual(read("Grok"), ["", "G"], "nothing left but the name");
+  assert.deepEqual(read("What do you think, Grok?"), ["What do you think, Grok?", "G"]);
+  assert.deepEqual(read("Over to you, Claude 2."), ["Over to you, Claude 2.", "B"]);
+  assert.deepEqual(read("Thoughts? Grok."), ["Thoughts? Grok.", "G"]);
+  assert.deepEqual(read("Grok"), ["Grok", "G"], "just the name");
   assert.deepEqual(read("What do you all think, team?"), ["What do you all think?", "in turn"]);
   assert.deepEqual(read("What do you all think, tema?"), ["What do you all think?", "in turn"]);
   assert.deepEqual(read("Your views, independantly, team."), ["Your views.", "independently"]);
@@ -633,7 +633,7 @@ test("a name and a comma at the start of your message ask that participant, when
   assert.deepEqual(read("Claude, what say you on these points"), ["Claude, what say you on these points", "A", true, false]);
   assert.deepEqual(read("claude 2, your view?"), ["claude 2, your view?", "B", true, false], "case; the longest name");
   assert.deepEqual(read("**Grok**, really?"), ["**Grok**, really?", "G", true, false], "emphasis around it");
-  assert.deepEqual(read("Claude, you're wrong. Grok?"), ["Claude, you're wrong.", "G", false, false], "the end wins");
+  assert.deepEqual(read("Claude, you're wrong. Grok?"), ["Claude, you're wrong. Grok?", "G", false, false], "the end wins");
   assert.deepEqual(read("Claude, your views, team"), ["Claude, your views", null, false, false], "and so does “team”");
   assert.deepEqual(read("Claude, keep this between us, privately"), ["Claude, keep this between us", "A", true, true]);
   assert.deepEqual(read("Claude, answer in one sentence only"), ["Claude, answer in one sentence only", "A", true, false], "“only” alone is just a word");
@@ -652,22 +652,22 @@ test("a list of names at the end asks just those participants, in the order name
     const a = readAddress(t, seats);
     return [a.text, a.seats.map((x) => x.id).join(" "), a.call ?? null, Boolean(a.everyone)];
   };
-  assert.deepEqual(read("What do you think, Grok and Claude?"), ["What do you think?", "G A", "in turn", false]);
-  assert.deepEqual(read("Views? Claude, Grok, Gemini Pro."), ["Views?", "A G M", "in turn", false], "the order typed");
-  assert.deepEqual(read("Your take, claude 2 & gpt"), ["Your take", "B O", "in turn", false], "longest name; “&”");
-  assert.deepEqual(read("Your take, Grok + GPT / Claude"), ["Your take", "G O A", "in turn", false], "“+” and “/”");
-  assert.deepEqual(read("Your take, Grok, and GPT!"), ["Your take!", "G O", "in turn", false], "a comma before “and”");
-  assert.deepEqual(read("Grok Claude"), ["", "G A", "in turn", false], "just spaces between");
-  assert.deepEqual(read("Your take, Grok and Grok"), ["Your take", "G", null, false], "a name twice counts once");
-  assert.deepEqual(read("Your views, Claude and Grok, independently."), ["Your views.", "A G", "independently", false]);
-  assert.deepEqual(read("Your views, independantly Claude and Grok?"), ["Your views?", "A G", "independently", false]);
-  assert.deepEqual(read("Your view, Grok, independently."), ["Your view.", "G", null, false], "one name: “independently” just comes off");
-  assert.deepEqual(read("Your views, Claude and Grok, in parallel."), ["Your views.", "A G", "independently", false], "“in parallel” after the list");
-  assert.deepEqual(read("Your views, in parallel Claude and Grok?"), ["Your views?", "A G", "independently", false], "and before it");
-  assert.deepEqual(read("Your views, parallel, Claude & Grok"), ["Your views", "A G", "independently", false]);
-  assert.deepEqual(read("Your view, Grok, in parallel."), ["Your view.", "G", null, false], "one name: “in parallel” just comes off");
-  assert.deepEqual(read("Rock and roll, Grok"), ["Rock and roll", "G", null, false], "“and” only joins names");
-  assert.deepEqual(read("Ask the grand Grok"), ["Ask the grand", "G", null, false], "“grand” isn't “and”");
+  assert.deepEqual(read("What do you think, Grok and Claude?"), ["What do you think, Grok and Claude?", "G A", "in turn", false]);
+  assert.deepEqual(read("Views? Claude, Grok, Gemini Pro."), ["Views? Claude, Grok, Gemini Pro.", "A G M", "in turn", false], "the order typed");
+  assert.deepEqual(read("Your take, claude 2 & gpt"), ["Your take, claude 2 & gpt", "B O", "in turn", false], "longest name; “&”");
+  assert.deepEqual(read("Your take, Grok + GPT / Claude"), ["Your take, Grok + GPT / Claude", "G O A", "in turn", false], "“+” and “/”");
+  assert.deepEqual(read("Your take, Grok, and GPT!"), ["Your take, Grok, and GPT!", "G O", "in turn", false], "a comma before “and”");
+  assert.deepEqual(read("Grok Claude"), ["Grok Claude", "G A", "in turn", false], "just spaces between");
+  assert.deepEqual(read("Your take, Grok and Grok"), ["Your take, Grok and Grok", "G", null, false], "a name twice counts once");
+  assert.deepEqual(read("Your views, Claude and Grok, independently."), ["Your views, Claude and Grok, independently.", "A G", "independently", false]);
+  assert.deepEqual(read("Your views, independantly Claude and Grok?"), ["Your views, independantly Claude and Grok?", "A G", "independently", false]);
+  assert.deepEqual(read("Your view, Grok, independently."), ["Your view, Grok, independently.", "G", null, false], "one name: “independently” does nothing");
+  assert.deepEqual(read("Your views, Claude and Grok, in parallel."), ["Your views, Claude and Grok, in parallel.", "A G", "independently", false], "“in parallel” after the list");
+  assert.deepEqual(read("Your views, in parallel Claude and Grok?"), ["Your views, in parallel Claude and Grok?", "A G", "independently", false], "and before it");
+  assert.deepEqual(read("Your views, parallel, Claude & Grok"), ["Your views, parallel, Claude & Grok", "A G", "independently", false]);
+  assert.deepEqual(read("Your view, Grok, in parallel."), ["Your view, Grok, in parallel.", "G", null, false], "one name: “in parallel” does nothing");
+  assert.deepEqual(read("Rock and roll, Grok"), ["Rock and roll, Grok", "G", null, false], "“and” only joins names");
+  assert.deepEqual(read("Ask the grand Grok"), ["Ask the grand Grok", "G", null, false]);
   assert.deepEqual(read("Thoughts, team?"), ["Thoughts?", "", "in turn", true]);
 
   const label = (a: Parameters<typeof addresseeLabel>[0], forModels = false) => addresseeLabel(a, forModels);
@@ -854,13 +854,13 @@ test("“…privately” as the very last word: private to whoever the message i
     const a = readAddress(t, seats);
     return [a.text, a.seats.map((x) => x.id).join(" "), a.call ?? null, Boolean(a.everyone), Boolean(a.privately)];
   };
-  assert.deepEqual(read("What do you think, Grok, privately?"), ["What do you think?", "G", null, false, true]);
-  assert.deepEqual(read("Between us, Claude and Grok, privately."), ["Between us.", "A G", "in turn", false, true]);
-  assert.deepEqual(read("Your views, Claude and Grok, independently, privately"), ["Your views", "A G", "independently", false, true]);
+  assert.deepEqual(read("What do you think, Grok, privately?"), ["What do you think, Grok?", "G", null, false, true]);
+  assert.deepEqual(read("Between us, Claude and Grok, privately."), ["Between us, Claude and Grok.", "A G", "in turn", false, true]);
+  assert.deepEqual(read("Your views, Claude and Grok, independently, privately"), ["Your views, Claude and Grok, independently", "A G", "independently", false, true]);
   assert.deepEqual(read("Just between us, privately"), ["Just between us", "", null, false, true], "naming no one");
   assert.deepEqual(read("Thoughts, team, privatly"), ["Thoughts", "", "in turn", true, true], "a slip, and “team”");
   assert.deepEqual(read("Let's keep this private"), ["Let's keep this private", "", null, false, false], "“private” isn't “privately”");
-  assert.deepEqual(read("We spoke privately, Grok"), ["We spoke privately", "G", null, false, false], "only as the very last word");
+  assert.deepEqual(read("We spoke privately, Grok"), ["We spoke privately, Grok", "G", null, false, false], "only as the very last word");
   assert.deepEqual(read("privately"), ["", "", null, false, true]);
 });
 
@@ -871,14 +871,14 @@ test("“…only” right after names or “team” means “privately”; anywh
     const a = readAddress(t, seats);
     return [a.text, a.seats.map((x) => x.id).join(" "), a.call ?? null, Boolean(a.everyone), Boolean(a.privately)];
   };
-  assert.deepEqual(read("What do you think, Grok only?"), ["What do you think?", "G", null, false, true]);
-  assert.deepEqual(read("Between us, Claude and Grok, only."), ["Between us.", "A G", "in turn", false, true]);
-  assert.deepEqual(read("Your views, Claude and Grok, in parallel, only"), ["Your views", "A G", "independently", false, true]);
+  assert.deepEqual(read("What do you think, Grok only?"), ["What do you think, Grok?", "G", null, false, true]);
+  assert.deepEqual(read("Between us, Claude and Grok, only."), ["Between us, Claude and Grok.", "A G", "in turn", false, true]);
+  assert.deepEqual(read("Your views, Claude and Grok, in parallel, only"), ["Your views, Claude and Grok, in parallel", "A G", "independently", false, true]);
   assert.deepEqual(read("Thoughts, team only"), ["Thoughts", "", "in turn", true, true], "“team”");
-  assert.deepEqual(read("Hush, Grok, ONLY"), ["Hush", "G", null, false, true], "case doesn't matter");
+  assert.deepEqual(read("Hush, Grok, ONLY"), ["Hush, Grok", "G", null, false, true], "case doesn't matter");
   assert.deepEqual(read("Answer in one sentence only"), ["Answer in one sentence only", "", null, false, false], "no name before it");
   assert.deepEqual(read("Just between us, only"), ["Just between us, only", "", null, false, false], "naming no one");
-  assert.deepEqual(read("Only you, Grok"), ["Only you", "G", null, false, false], "only as the very last word");
+  assert.deepEqual(read("Only you, Grok"), ["Only you, Grok", "G", null, false, false], "only as the very last word");
 });
 
 test("a private exchange with several: only its members see the message and the replies, each told who else can", () => {

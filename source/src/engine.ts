@@ -1432,9 +1432,9 @@ export function teamCall(text: string): TeamCall | undefined {
   return undefined;
 }
 
-/** What Return should do with a message, read from its last words, and the message without them. */
+/** What Return should do with a message, read from its last words, and the message as the participants read it. */
 export interface Addressing {
-  /** The message as the participants should read it: without the words meant for Dialog. */
+  /** The message as the participants should read it: names stay; "team", "privately" and "only" at the end come off. */
   text: string;
   /** The participants named at the end ("…, Grok?", "…, Claude and Grok?"), in the order named. */
   seats: Seat[];
@@ -1521,8 +1521,10 @@ function withoutEnd(text: string, cut: number, tail: number): string {
  *   also with "&", "+" or "/"), optionally with "independently" (or "parallel", or "in
  *   parallel") just before or after;
  * - "team" (with or without "independently", "parallel" or "in parallel"): everyone.
- * The sentence's own end punctuation stays: "What do you think, Grok?" becomes "What do
- * you think?". With none of these, the text comes back unchanged and `seats` is empty.
+ * Names at the end stay in the text ("What do you think, Grok?" is kept as it is); "team"
+ * comes off, keeping the sentence's own end punctuation ("What do you think, team?" becomes
+ * "What do you think?"), and so does a final "privately" or "only". With none of these, the
+ * text comes back unchanged and `seats` is empty.
  */
 export function readAddress(text: string, seats: Seat[]): Addressing {
   const tail = lastWordEnd(text);
@@ -1561,7 +1563,10 @@ export function readAddress(text: string, seats: Seat[]): Addressing {
         cut = leading;
       }
     }
-    return finish(cut, { seats: found, call: found.length > 1 ? (independently ? "independently" : "in turn") : undefined });
+    // The names (and "independently") stay in the message, which reads naturally with them
+    // ("What do you think, Grok?"); only a final "privately" or "only" comes off.
+    const rest = { seats: found, call: found.length > 1 ? (independently ? ("independently" as const) : ("in turn" as const)) : undefined };
+    return privately ? finish(lastWord.start, rest) : { text, ...rest };
   }
 
   // "…, team", "…independently, team", "…team, independently", and the same with "(in) parallel".

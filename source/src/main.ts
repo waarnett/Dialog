@@ -175,7 +175,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.36";
+const VERSION = "2.37.1";
 
 const els = {
   transcript: byId("transcript"),
@@ -1921,8 +1921,8 @@ async function sendAndAsk(): Promise<void> {
   }
   if (occupied()) return submitComposer(); // while others are replying: just add it
 
-  // Words at the end meant for Dialog ("…, Grok", "…, team") are acted on and left out of
-  // the message; the participants are told whom it's for instead.
+  // Words at the end meant for Dialog are acted on: names stay in the message ("…, Grok"),
+  // "team" comes off; either way the participants are told whom it's for.
   const a = readAddress(typed, settings.seats);
   const everyone = a.everyone && a.call && roundOrder().length ? a.call : undefined;
   if (a.everyone && !everyone) {

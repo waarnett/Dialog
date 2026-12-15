@@ -206,10 +206,11 @@ keypress never pays for a reply.
 | your own name              | "…Grok always says this, Bill."     | No participant sees it: an aside (see Asides to the readers).                |
 | nothing of these           | "…that's my view."                  | Whoever spoke last replies, unless your message starts with a name (below).  |
 
-- **These words are for Dialog, not part of your message.** Dialog takes them off ("What do
-  you think, Grok?" becomes "What do you think?") and marks your message with a stage
-  direction instead: "(to Grok)", "(to everyone, in turn)". The participants are told the
-  same in plain words, so everyone knows whom you asked.
+- **Names stay in your message; the other words are for Dialog.** "What do you think,
+  Grok?" is shown and sent just as you typed it, while "team", "privately" and "only" come
+  off ("What do you think, team?" becomes "What do you think?"). Either way your message is
+  marked with a stage direction: "(to Grok)", "(to everyone, in turn)". The participants are
+  told the same in plain words, so everyone knows whom you asked.
 - **Or start with a name and a comma:** "Claude, what say you on these points" asks Claude,
   when the end names no one (the end wins: "Claude, you're wrong. Grok?" asks Grok). The
   name stays in your message, which is marked "(to Claude)". It must be one name with a
@@ -314,7 +315,7 @@ were thinking, why you asked what you did, a note on a reply. It stays in the co
 and in saved files, but **no participant ever sees it**, and no one replies to it.
 
 - **End your message with your own name** (the one in Settings): "Readers: Grok always says
-  this, Bill." Your name comes off, as a participant's would. A participant with the same
+  this, Bill." Your name comes off (unlike a participant's). A participant with the same
   name as yours wins, and a message that is just your name is an ordinary message.
 - Or choose **To: Aside: \<your name\>** in the menu beside the button; then whatever you type
   is an aside, however it ends.
@@ -499,8 +500,8 @@ participant may offer one.
   another model or thinking level is marked with the one it used. (A conversation begun on
   an earlier version of Dialog lists everyone as of the time of saving, and says so.) Then every turn with its time
   (the date as well on the first turn of each day), private exchanges and asides included and marked;
-  your messages exactly as you typed them, with the words at the end that said who should reply
-  ("…, Grok", "…, team independently", "…privately"), which the participants themselves never
+  your messages exactly as you typed them, with the words at the end that Dialog took off
+  ("…, team independently", "…, Grok, privately"), which the participants themselves never
   see; attached images and files; the participants' files;
   sources; and each reply's cost and speed. Thinking that is open on screen is saved too,
   open above its reply; folded-up thinking and failed replies are left out.
