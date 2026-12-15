@@ -671,20 +671,21 @@ test("About you, and attaching files by drag and drop", async () => {
   assert.ok(exported.includes("<summary>orbits.md (text, 26 bytes, about 7 tokens)</summary><pre># Orbits Kepler was right.</pre>"));
   assert.ok(exported.includes('<p class="file">paper.pdf (PDF, 13 bytes)</p>'));
 
-  // A failed reply shows the host's details and can be tried again in place.
+  // A failed reply shows the host's details and stays; Speak tries again after it.
   replies.push({ status: 500, id: "gen-77", error: { code: 500, message: "Internal Server Error", metadata: { provider_name: "Google AI Studio", raw: "image decode failed" } } });
   speakBtn(0).click();
   await until(() => entries().at(-1).classList.contains("error"), "error entry");
   const errText = entries().at(-1).querySelector(".err").textContent;
   assert.match(errText, /host: Google AI Studio; code: 500; host said: image decode failed; request gen-77/);
+  assert.equal(entries().at(-1).querySelector("button.retry"), null, "no Try again");
   const before = entries().length;
-  $("#composer-text").value = "draft not to be sent";
   replies.push({ pieces: ["Second time lucky."], cost: 0.001 });
-  entries().at(-1).querySelector("button.retry").click();
-  await until(() => notBusy() && !entries().at(-1).classList.contains("error"), "retry succeeded");
-  assert.equal(entries().length, before, "the failed reply was replaced, not added to");
+  speakBtn(0).click();
+  await until(() => notBusy() && !entries().at(-1).classList.contains("error"), "second attempt");
+  assert.equal(entries().length, before + 1, "the failed reply stays");
+  assert.ok(entries().at(-2).classList.contains("error"));
   assert.equal(entries().at(-1).querySelector(".body").textContent.trim(), "Second time lucky.");
-  assert.equal($("#composer-text").value, "draft not to be sent", "Try again leaves the input box alone");
+  assert.doesNotMatch(JSON.stringify(chatCalls.at(-1).messages), /Internal Server Error|cut off/, "a failure with nothing in it isn't shown to anyone");
 
   // Removing the entry frees its stored files.
   w.confirm = () => true;
@@ -1774,10 +1775,9 @@ test("“…, team”: everyone replies once, around the table; “independently
   enter();
   await until(() => notBusy() && entries().length === 5, "a full round");
   assert.deepEqual(speakers(), ["Grok", "Bill", "Claude", "Claude 2", "Grok"]);
-  assert.equal(entries()[1].querySelector(".body").textContent.trim(), "What do you all think?", "your message goes in once, without “tema”");
+  assert.equal(entries()[1].querySelector(".body").textContent.trim(), "What do you all think, tema?", "your message goes in once, as typed");
   assert.equal(entries()[1].querySelector(".direction").textContent, "(to everyone, in turn)");
-  assert.match(JSON.stringify(chatCalls.at(-3).messages), /Bill says \(to everyone, each replying in turn\):\\nWhat do you all think\?/);
-  assert.doesNotMatch(JSON.stringify(chatCalls.at(-3).messages), /tema/);
+  assert.match(JSON.stringify(chatCalls.at(-3).messages), /Bill says \(to everyone, each replying in turn\):\\nWhat do you all think, tema\?/);
   assert.match(JSON.stringify(chatCalls.at(-1).messages), /ROUND-ONE.*ROUND-TWO/s, "in turn: later speakers see earlier replies");
   assert.equal($$("#transcript .direction").length, 1, "only your message's");
 
@@ -1793,8 +1793,7 @@ test("“…, team”: everyone replies once, around the table; “independently
   enter();
   await until(() => notBusy() && entries().length === 9, "an independent round");
   const seen = chatCalls.slice(before).map((c) => JSON.stringify(c.messages));
-  assert.match(seen[0], /Bill says \(to everyone, each replying without seeing the others' replies\):\\nNow your own views"/);
-  assert.doesNotMatch(seen[0], /independantly/);
+  assert.match(seen[0], /Bill says \(to everyone, each replying without seeing the others' replies\):\\nNow your own views, independantly, team"/);
   assert.doesNotMatch(seen[1], /IND-ONE/, "the second doesn't see the first");
   assert.doesNotMatch(seen[2], /IND-ONE|IND-TWO/, "the third sees neither");
   assert.match(seen[2], /ROUND-TWO/, "earlier rounds stay visible");
@@ -1870,12 +1869,12 @@ test("an independent round runs all at once: the replies fill in together; “in
 
   await until(() => notBusy() && arriving().length === 0, "the round");
   assert.deepEqual(entries().slice(1).map((e) => e.querySelector(".body").textContent.trim()), ["P-ONE a b", "P-TWO a b", "P-THREE a b"]);
-  assert.equal(entries()[0].querySelector(".body").textContent.trim(), "Your own views", "“in parallel, team” is for Dialog, not part of the message");
+  assert.equal(entries()[0].querySelector(".body").textContent.trim(), "Your own views, in parallel, team", "kept as typed");
   assert.equal(entries()[0].querySelector(".direction").textContent, "(to everyone, independently)");
   assert.deepEqual(entries().slice(1).map((e) => e.querySelector(".direction").textContent), Array(3).fill("(answering independently)"));
   const asked = chatCalls.map((c) => JSON.stringify(c.messages.slice(1)));
-  assert.ok(asked.every((m) => m.includes("Bill says (to everyone, each replying without seeing the others' replies):\\nYour own views")));
-  assert.ok(asked.every((m) => !/P-|parallel/.test(m)), "none saw another's reply");
+  assert.ok(asked.every((m) => m.includes("Bill says (to everyone, each replying without seeing the others' replies):\\nYour own views, in parallel, team")));
+  assert.ok(asked.every((m) => !/P-/.test(m)), "none saw another's reply");
   assert.match($("#session-cost").textContent, /\$0\.0060/, "each reply's cost counted");
 
   // Afterwards everyone sees them all, in that order.
@@ -2007,7 +2006,7 @@ test("Sleep: the card folds to the end and sits out “team” rounds; names at 
   enter();
   await sleep(30);
   assert.equal(chatCalls.length, calls);
-  assert.equal(entries().at(-1).querySelector(".body").textContent.trim(), "Anyone there?");
+  assert.equal(entries().at(-1).querySelector(".body").textContent.trim(), "Anyone there, team?");
 
   // Unticking unfolds a card and puts it back in its place.
   sleepBox("Claude").click();

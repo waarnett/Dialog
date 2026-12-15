@@ -335,9 +335,9 @@ test("saved conversation: the page carries everything needed to resume it, but n
   assert.equal(b3.text, "Half.");
   assert.equal(b3.made?.[0]?.name, "a.txt");
 
-  // Save Selected: just the ticked turns (never a failed one), but every participant.
+  // Save Selected: just the ticked turns (a failed one too), but every participant.
   const some = conversationFromFile(withConversationData(page, session, s, new Set(["b1", "b2"])), here);
-  assert.deepEqual(some.session.entries.map((e) => e.id), ["b1"]);
+  assert.deepEqual(some.session.entries.map((e) => e.id), ["b1", "b2"]);
   assert.deepEqual(some.settings.seats.map((x) => x.name), ["Claude", "Grok"]);
 });
 

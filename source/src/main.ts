@@ -38,6 +38,8 @@ import {
   hasFileParts,
   DEFAULT_HOUSE_RULES,
   formatCost,
+  isFinished,
+  isOnRecord,
   isSettled,
   speedLabel,
   waitingLabel,
@@ -175,7 +177,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.37";
+const VERSION = "2.38.3";
 
 const els = {
   transcript: byId("transcript"),
@@ -927,7 +929,7 @@ function renderEntry(e: Entry): HTMLElement {
       h(
         "span",
         { class: "stamp" },
-        isSettled(e) ? pickBox(e) : null,
+        isFinished(e) ? pickBox(e) : null,
         h("span", { class: "time", title: "When this turn began" }, formatTime(new Date(e.time))),
       ),
       h("span", { class: "who", title: isHuman ? undefined : replyModelTitle(e) }, e.speakerName),
@@ -981,17 +983,7 @@ function renderEntry(e: Entry): HTMLElement {
   }
   if (e.made?.length) article.append(madeFilesBox(e));
   if (e.error) {
-    const canRetry = !isHuman && seatById(e.speaker) !== undefined;
-    article.append(
-      h(
-        "div",
-        { class: "err" },
-        h("span", {}, e.error),
-        canRetry
-          ? h("button", { type: "button", class: "retry", disabled: occupied(), onclick: () => void retry(e) }, "Try again")
-          : null,
-      ),
-    );
+    article.append(h("div", { class: "err" }, h("span", {}, e.error)));
   }
 
   // After the text: the full particulars when they're open, or else whether the reply was cut short.
@@ -1537,7 +1529,7 @@ async function speak(
     busy.delete(seat.id);
     // Woken for this reply: back to sleep. A reply that never came never woke it (still here, unless the conversation was cleared).
     if (wake && session.entries.includes(entry)) {
-      if (!isSettled(entry)) session.entries = session.entries.filter((x) => x !== wake);
+      if (!isOnRecord(entry)) session.entries = session.entries.filter((x) => x !== wake);
       else if (seatById(seat.id)?.asleep) session.entries.push(stageEntry({ text: sleepsLine(seat.name), ...group }, settings.humanName, new Date().toISOString()));
     }
     persist();
@@ -1621,13 +1613,6 @@ async function runRound(call: TeamCall, order?: Seat[], privateTo?: string[]): P
     updateSeatStatus();
     updateComposerState();
   }
-}
-
-/** Replace a failed reply with a fresh attempt by the same seat (privately if it was private). */
-async function retry(failed: Entry): Promise<void> {
-  if (occupied()) return;
-  session.entries = session.entries.filter((x) => x.id !== failed.id);
-  await followHandOffs(await speak(failed.speaker, privateGroup(failed), { useComposer: false }));
 }
 
 /**
@@ -1921,12 +1906,12 @@ async function sendAndAsk(): Promise<void> {
   }
   if (occupied()) return submitComposer(); // while others are replying: just add it
 
-  // Words at the end meant for Dialog are acted on: names stay in the message ("…, Grok"),
-  // "team" comes off; either way the participants are told whom it's for.
+  // Words at the end meant for Dialog ("…, Grok", "…, team") are acted on and stay in the
+  // message; the participants are also told whom it's for.
   const a = readAddress(typed, settings.seats);
   const everyone = a.everyone && a.call && roundOrder().length ? a.call : undefined;
   if (a.everyone && !everyone) {
-    // "…, team" with everyone asleep: add the message (without "team"); no one replies.
+    // "…, team" with everyone asleep: add the message; no one replies.
     const files = takePending();
     if (a.text || files) addHumanEntry(a.text, undefined, files, undefined, false, typed);
     els.composerText.value = "";
@@ -3321,12 +3306,12 @@ function htmlOf(range: Range): string {
   return box.innerHTML;
 }
 
-/** The turns a selection takes in, each with the parts of it that are selected. Failed and arriving replies are left out. */
+/** The turns a selection takes in, each with the parts of it that are selected (a failed reply's error too). Replies still arriving are left out. */
 function copiedTurns(range: Range): CopiedTurn[] {
   const turns: CopiedTurn[] = [];
   for (const article of els.transcript.querySelectorAll<HTMLElement>("article.entry")) {
     const e = session.entries.find((x) => x.id === article.dataset.id);
-    if (!e || !isSettled(e) || !range.intersectsNode(article)) continue;
+    if (!e || !isFinished(e) || !range.intersectsNode(article)) continue;
     const text = partWithin(range, article.querySelector(":scope > .body"));
     const thinking = partWithin(range, article.querySelector(":scope > .thinking .thought"));
     const turn: CopiedTurn = {
@@ -3337,8 +3322,9 @@ function copiedTurns(range: Range): CopiedTurn[] {
       sources: partWithin(range, article.querySelector(":scope > .sources")) !== null,
       files: partWithin(range, article.querySelector(":scope > .files")) !== null,
       made: partWithin(range, article.querySelector(":scope > .made")) !== null,
+      error: partWithin(range, article.querySelector(":scope > .err")) !== null,
     };
-    if (turn.html || turn.thinking || turn.sources || turn.files || turn.made) turns.push(turn);
+    if (turn.html || turn.thinking || turn.sources || turn.files || turn.made || turn.error) turns.push(turn);
   }
   return turns;
 }
@@ -3357,7 +3343,7 @@ function onCopy(ev: ClipboardEvent): void {
   const turns = copiedTurns(range);
   if (!turns.length) return;
   const [first] = turns;
-  const justText = turns.length === 1 && !first!.thinking && !first!.sources && !first!.files && !first!.made;
+  const justText = turns.length === 1 && !first!.thinking && !first!.sources && !first!.files && !first!.made && !first!.error;
   const margins = [...els.transcript.querySelectorAll("article.entry > header")];
   if (justText && !margins.some((m) => partWithin(range, m))) return;
   ev.clipboardData.setData("text/html", copiedHtml(turns, settings));

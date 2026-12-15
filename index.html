@@ -710,13 +710,6 @@
         overflow-wrap: anywhere;
       }
 
-      .entry .err .retry {
-        display: block;
-        margin-top: 0.4rem;
-        color: var(--ink);
-        font-size: 0.85rem;
-      }
-
       .entry .foot {
         margin-top: 0.35rem;
         display: flex;
@@ -2892,10 +2885,30 @@ The greatest danger is a perfectly cogent presentation that is simply wrong. No 
         }
         var ASIDE_LABEL = "aside, to the readers";
 
+        function hasContent(e) {
+          return e.text.trim() !== "" || (e.made?.length ?? 0) > 0;
+        }
+
         function isSettled(e) {
           if (e.speaker === "human" || e.speaker === "stage") return true;
-          return (e.status === "done" || e.status === "stopped") && (e.text.trim() !== "" || (e
-            .made?.length ?? 0) > 0);
+          return (e.status === "done" || e.status === "stopped") && hasContent(e);
+        }
+
+        function isFailed(e) {
+          return e.speaker !== "human" && e.speaker !== "stage" && e.status === "error";
+        }
+
+        function isOnRecord(e) {
+          return isSettled(e) || isFailed(e) && hasContent(e);
+        }
+
+        function isFinished(e) {
+          return isSettled(e) || isFailed(e);
+        }
+
+        function cutOffNote(name) {
+          return name ? `(${name}'s reply was cut off by an error before it was finished.)` :
+            "(Your reply above was cut off by an error before it was finished.)";
         }
 
         function turnSpeed(e) {
@@ -3335,7 +3348,7 @@ Each participant can be asked this way at most ${HAND_OFF_LIMIT} times between {
           const latest = /* @__PURE__ */ new Map();
           const replaced = /* @__PURE__ */ new Set();
           for (const e of entries) {
-            if (!isSettled(e)) continue;
+            if (!isOnRecord(e)) continue;
             for (const f of e.made ?? []) {
               if (f.removed) continue;
               const key = f.name.toLowerCase();
@@ -3437,6 +3450,10 @@ ${e.text}` : label
             type: "text",
             text: madeFileText(f, e.speakerName, humanName, replaced)
           });
+          if (isFailed(e)) parts.push({
+            type: "text",
+            text: cutOffNote(e.speakerName)
+          });
           for (const a of files) {
             if (!a.data) {
               parts.push({
@@ -3517,7 +3534,7 @@ ${a.data}
             text: t
           }];
           const joined = entries.findIndex((e) => e.joins === seat.id);
-          const seen = entries.filter((e, i) => isSettled(e) && canSee(seat.id, e) && !(e
+          const seen = entries.filter((e, i) => isOnRecord(e) && canSee(seat.id, e) && !(e
             .change && (e.change.atJoin || i < joined)));
           const replaced = replacedFiles(seen);
           seen.forEach((e, i) => {
@@ -3529,6 +3546,7 @@ ${a.data}
                 settings2.humanName, replaced))];
               push("assistant", text(`${stamp}
 ${own.filter((t) => t.trim()).join("\n\n")}`));
+              if (isFailed(e)) push("user", text(cutOffNote(void 0)));
             } else {
               push("user", entryParts(e, settings2.humanName, abilities, settings2.seats,
                 replaced, seat.id, stamp));
@@ -3948,9 +3966,9 @@ ${newText}
           const only = lastWord?.word === "only";
           const privately = lastWord !== void 0 && (only || isPrivately(lastWord.word));
           const stop = privately ? lastWordEnd(text, lastWord.start) : tail;
-          const finish = (cut2, rest) => ({
+          const finish = (cut2, rest2) => ({
             text: withoutEnd(text, cut2, tail),
-            ...rest,
+            ...rest2,
             ...privately ? {
               privately: true
             } : {}
@@ -3979,13 +3997,13 @@ ${newText}
                 cut = leading;
               }
             }
-            const rest = {
+            const rest2 = {
               seats: found2,
               call: found2.length > 1 ? independently ? "independently" : "in turn" : void 0
             };
-            return privately ? finish(lastWord.start, rest) : {
+            return privately ? finish(lastWord.start, rest2) : {
               text,
-              ...rest
+              ...rest2
             };
           }
           const call = teamCall(text.slice(0, stop));
@@ -4013,11 +4031,15 @@ ${newText}
             const apart = apartEndingAt(text, stop) ?? last.start;
             first = wordEndingAt(text, skipSeparators(text, apart))?.start ?? apart;
           }
-          return finish(first, {
+          const rest = {
             seats: [],
             everyone: true,
             call
-          });
+          };
+          return privately ? finish(lastWord.start, rest) : {
+            text,
+            ...rest
+          };
         }
 
         function leadingSeat(text, seats) {
@@ -4772,9 +4794,11 @@ body {
         function footHtml(e, opts) {
           if (opts.details?.has(e.id)) {
             const lines = turnDetails(e, opts.models);
-            if (lines.length)
+            if (lines.length && !isFailed(e))
             return `<div class="foot details">${lines.map((l) => typeof l === "string" ? `<p>${esc(l)}</p>` : Array.isArray(l) ? costTableHtml(l) : speedTableHtml(l.speed)).join("")}</div>`;
           }
+          if (isFailed(e))
+          return `<div class="foot failed"><span>${esc(e.error ?? "The reply failed.")}</span></div>`;
           return e.status === "stopped" ? `<div class="foot"><span>stopped early</span></div>` :
             "";
         }
@@ -4854,7 +4878,7 @@ body {
           const savedAt = opts.savedAt ?? /* @__PURE__ */ new Date();
           const started = new Date(session2.startedAt);
           const only = opts.only && opts.only.size ? opts.only : void 0;
-          const entries = session2.entries.filter((e) => isSettled(e) && (!only || only.has(e
+          const entries = session2.entries.filter((e) => isFinished(e) && (!only || only.has(e
             .id)));
           const speakers = new Set(entries.map((e) => e.speaker));
           const opening2 = session2.opening;
@@ -4929,6 +4953,7 @@ body {
         var PANEL = "#f8f8f5";
         var ASIDE = "#f2e8cb";
         var ASIDE_LINE = "#c2a04a";
+        var ERROR = "#a3261b";
         var FONT_UI = `Optima, 'Optima Nova', Candara, 'Segoe UI', 'Gill Sans', sans-serif`;
         var FONT_TEXT =
           `'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`;
@@ -5029,6 +5054,9 @@ body {
                 `<div style="${small} margin-top: 0.5em; padding-left: 1em;">Sources:<ul style="margin: 0.15em 0 0; padding-left: 1.1em;">${lis}</ul></div>`
                 );
             }
+            if (t.error && e.error) parts.push(
+              `<div style="${small} color: ${ERROR}; margin-top: 0.5em; padding-left: 1em;">${esc(e.error)}</div>`
+              );
             const tint = e.privateWith ? ` style="background: ${ASIDE};"` : "";
             return `<tr${tint}><td style="width: 8.5em; padding: 0.4em 1.25em 1.2em 0.4em; vertical-align: top; text-align: right; font-family: ${FONT_UI}; line-height: 1.3;">${margin}</td><td style="padding: 0.4em 0.4em 1.2em 0; vertical-align: top; font-family: ${FONT_TEXT}; font-size: 1.0625em; line-height: 1.55;">${parts.join("")}</td></tr>`;
           });
@@ -5036,8 +5064,10 @@ body {
         }
 
         function copiedText(turns, settings2) {
-          return turns.map((t) => plainTurn(t.entry, t.text, settings2, formatTime(new Date(t
-            .entry.time)))).join("\n\n");
+          return turns.map((t) => plainTurn(t.entry, [t.text, t.error && t.entry.error ?
+            `(${t.entry.error})` : ""
+          ].filter(Boolean).join("\n\n"), settings2, formatTime(new Date(t.entry.time)))).join(
+            "\n\n");
         }
 
         function plainTurn(e, text, settings2, stamp) {
@@ -5048,12 +5078,13 @@ body {
         }
 
         function savedConversationText(data) {
-          return data.entries.filter((e) => isSettled(e) && !e.aside).map((e, i, settled) => {
+          return data.entries.filter((e) => isOnRecord(e) && !e.aside).map((e, i, settled) => {
             const attached = (e.attachments ?? []).map((a) => a.name);
             const made = (e.made ?? []).filter((f) => !f.removed).map((f) => f.name);
             const files = [
               attached.length ? `(attached: ${attached.join(", ")})` : "",
-              made.length ? `(made: ${made.join(", ")})` : ""
+              made.length ? `(made: ${made.join(", ")})` : "",
+              isFailed(e) ? cutOffNote(e.speakerName) : ""
             ];
             return plainTurn(e, [e.text, ...files].filter(Boolean).join("\n\n"), data,
               turnStamp(e, settled[i - 1]));
@@ -5146,6 +5177,7 @@ details.file summary { cursor: pointer; }
 .foot { display: flex; gap: 1rem; justify-content: flex-end; font-size: 0.78rem; color: var(--muted); margin-top: 0.35rem; }
 .foot.details { display: block; margin-top: 0.45rem; padding: 0.45rem 0.7rem; font-size: 0.82rem; line-height: 1.5; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
 .foot.details p { margin: 0; }
+.foot.failed { justify-content: flex-start; color: #a3261b; overflow-wrap: anywhere; }
 .foot.details table.costs { border-collapse: collapse; margin: 0.15rem 0; font-variant-numeric: tabular-nums; }
 .foot.details .costs th { font-weight: normal; text-align: left; padding: 0 0.8rem 0 0; }
 .foot.details .costs td { padding: 0 0.8rem 0 0; }
@@ -5509,8 +5541,8 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
 
         function conversationData(session2, settings2, only, savedAt = /* @__PURE__ */
       new Date()) {
-          const entries = only?.size ? session2.entries.filter((e) => only.has(e.id) && isSettled(
-            e)) : session2.entries;
+          const entries = only?.size ? session2.entries.filter((e) => only.has(e.id) &&
+            isFinished(e)) : session2.entries;
           const data = {
             format: CONVERSATION_FORMAT,
             version: 1,
@@ -6485,7 +6517,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
             if (c !== null && c !== void 0 && c !== false) el.append(c);
           return el;
         }
-        var VERSION = "2.37";
+        var VERSION = "2.38.3";
         var els = {
           transcript: byId("transcript"),
           sessionCost: byId("session-cost"),
@@ -7166,7 +7198,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
                 "span", {
                   class: "stamp"
                 },
-                isSettled(e) ? pickBox(e) : null,
+                isFinished(e) ? pickBox(e) : null,
                 h("span", {
                   class: "time",
                   title: "When this turn began"
@@ -7241,21 +7273,9 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
           }
           if (e.made?.length) article.append(madeFilesBox(e));
           if (e.error) {
-            const canRetry = !isHuman && seatById(e.speaker) !== void 0;
-            article.append(
-              h(
-                "div", {
-                  class: "err"
-                },
-                h("span", {}, e.error),
-                canRetry ? h("button", {
-                  type: "button",
-                  class: "retry",
-                  disabled: occupied(),
-                  onclick: () => void retry(e)
-                }, "Try again") : null
-              )
-            );
+            article.append(h("div", {
+              class: "err"
+            }, h("span", {}, e.error)));
           }
           if (open) {
             article.append(
@@ -7805,8 +7825,8 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
             };
             busy.delete(seat.id);
             if (wake && session.entries.includes(entry)) {
-              if (!isSettled(entry)) session.entries = session.entries.filter((x) => x !==
-              wake);
+              if (!isOnRecord(entry)) session.entries = session.entries.filter((x) => x !==
+                wake);
               else if (seatById(seat.id)?.asleep) session.entries.push(stageEntry({
                 text: sleepsLine(seat.name),
                 ...group
@@ -7877,13 +7897,6 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
             updateSeatStatus();
             updateComposerState();
           }
-        }
-        async function retry(failed) {
-          if (occupied()) return;
-          session.entries = session.entries.filter((x) => x.id !== failed.id);
-          await followHandOffs(await speak(failed.speaker, privateGroup(failed), {
-            useComposer: false
-          }));
         }
         async function followHandOffs(reply) {
           if (!reply || chain) return;
@@ -9592,7 +9605,7 @@ Your participants, house rules, name and About you will be replaced with the one
           const turns = [];
           for (const article of els.transcript.querySelectorAll("article.entry")) {
             const e = session.entries.find((x) => x.id === article.dataset.id);
-            if (!e || !isSettled(e) || !range.intersectsNode(article)) continue;
+            if (!e || !isFinished(e) || !range.intersectsNode(article)) continue;
             const text = partWithin(range, article.querySelector(":scope > .body"));
             const thinking = partWithin(range, article.querySelector(
               ":scope > .thinking .thought"));
@@ -9603,10 +9616,11 @@ Your participants, house rules, name and About you will be replaced with the one
               thinking: thinking ? htmlOf(thinking) : void 0,
               sources: partWithin(range, article.querySelector(":scope > .sources")) !== null,
               files: partWithin(range, article.querySelector(":scope > .files")) !== null,
-              made: partWithin(range, article.querySelector(":scope > .made")) !== null
+              made: partWithin(range, article.querySelector(":scope > .made")) !== null,
+              error: partWithin(range, article.querySelector(":scope > .err")) !== null
             };
-            if (turn.html || turn.thinking || turn.sources || turn.files || turn.made) turns.push(
-              turn);
+            if (turn.html || turn.thinking || turn.sources || turn.files || turn.made || turn
+              .error) turns.push(turn);
           }
           return turns;
         }
@@ -9621,7 +9635,7 @@ Your participants, house rules, name and About you will be replaced with the one
           if (!turns.length) return;
           const [first] = turns;
           const justText = turns.length === 1 && !first.thinking && !first.sources && !first
-            .files && !first.made;
+            .files && !first.made && !first.error;
           const margins = [...els.transcript.querySelectorAll("article.entry > header")];
           if (justText && !margins.some((m) => partWithin(range, m))) return;
           ev.clipboardData.setData("text/html", copiedHtml(turns, settings));

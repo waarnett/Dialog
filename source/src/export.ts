@@ -11,7 +11,10 @@ import {
   formatCost,
   formatDate,
   formatTime,
-  isSettled,
+  cutOffNote,
+  isFailed,
+  isFinished,
+  isOnRecord,
   privateLabel,
   turnDetails,
   type CostRow,
@@ -201,8 +204,9 @@ function summaryHtml(summary: CostSummary | null): string {
 function footHtml(e: Entry, opts: ExportOptions): string {
   if (opts.details?.has(e.id)) {
     const lines = turnDetails(e, opts.models);
-    if (lines.length) return `<div class="foot details">${lines.map((l) => (typeof l === "string" ? `<p>${esc(l)}</p>` : Array.isArray(l) ? costTableHtml(l) : speedTableHtml(l.speed))).join("")}</div>`;
+    if (lines.length && !isFailed(e)) return `<div class="foot details">${lines.map((l) => (typeof l === "string" ? `<p>${esc(l)}</p>` : Array.isArray(l) ? costTableHtml(l) : speedTableHtml(l.speed))).join("")}</div>`;
   }
+  if (isFailed(e)) return `<div class="foot failed"><span>${esc(e.error ?? "The reply failed.")}</span></div>`;
   return e.status === "stopped" ? `<div class="foot"><span>stopped early</span></div>` : "";
 }
 
@@ -287,7 +291,7 @@ function personHtml(name: string, gist: string, rest: string, color?: string): s
 /**
  * The conversation as a page: participants and settings, then the turns. Normally every
  * turn; with `opts.only`, just those. Only the people who speak in the saved turns are listed.
- * Failed replies are always left out. Of "About you", only the first sentence is shown.
+ * Failed replies are kept, with their error. Of "About you", only the first sentence is shown.
  * The list shows how things stood at the first turn (for a later arrival, on joining), or as
  * of saving for a conversation from before that was recorded.
  */
@@ -296,7 +300,7 @@ export function conversationHtml(session: Session, settings: Settings, opts: Exp
   const started = new Date(session.startedAt);
   const only = opts.only && opts.only.size ? opts.only : undefined;
 
-  const entries = session.entries.filter((e) => isSettled(e) && (!only || only.has(e.id)));
+  const entries = session.entries.filter((e) => isFinished(e) && (!only || only.has(e.id)));
   const speakers = new Set(entries.map((e) => e.speaker));
   const opening = session.opening;
   // Besides those on record: anyone added since the last turn, whose arrival is noted but not yet settled.
@@ -373,6 +377,8 @@ export interface CopiedTurn {
   sources: boolean;
   files: boolean;
   made: boolean;
+  /** A failed reply's error message was selected. */
+  error?: boolean;
 }
 
 // The page's colors and type, written into every element: mail programs drop style sheets.
@@ -382,6 +388,7 @@ const LINE = "#d3d5cf";
 const PANEL = "#f8f8f5";
 const ASIDE = "#f2e8cb";
 const ASIDE_LINE = "#c2a04a";
+const ERROR = "#a3261b";
 const FONT_UI = `Optima, 'Optima Nova', Candara, 'Segoe UI', 'Gill Sans', sans-serif`;
 const FONT_TEXT = `'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`;
 
@@ -471,6 +478,7 @@ export function copiedHtml(turns: CopiedTurn[], settings: Settings): string {
       const lis = links.map((c) => `<li><a href="${esc(c.url)}" style="color: inherit;">${esc(c.title || c.url)}</a></li>`).join("");
       parts.push(`<div style="${small} margin-top: 0.5em; padding-left: 1em;">Sources:<ul style="margin: 0.15em 0 0; padding-left: 1.1em;">${lis}</ul></div>`);
     }
+    if (t.error && e.error) parts.push(`<div style="${small} color: ${ERROR}; margin-top: 0.5em; padding-left: 1em;">${esc(e.error)}</div>`);
 
     const tint = e.privateWith ? ` style="background: ${ASIDE};"` : "";
     return (
@@ -485,7 +493,9 @@ export function copiedHtml(turns: CopiedTurn[], settings: Settings): string {
 
 /** The copied turns as plain text, for places that don't take HTML: a heading line for each turn, then its text. */
 export function copiedText(turns: CopiedTurn[], settings: Settings): string {
-  return turns.map((t) => plainTurn(t.entry, t.text, settings, formatTime(new Date(t.entry.time)))).join("\n\n");
+  return turns
+    .map((t) => plainTurn(t.entry, [t.text, t.error && t.entry.error ? `(${t.entry.error})` : ""].filter(Boolean).join("\n\n"), settings, formatTime(new Date(t.entry.time))))
+    .join("\n\n");
 }
 
 /** One turn as plain text: a heading line (`stamp`, name, direction), its model, then `text`. */
@@ -499,18 +509,19 @@ function plainTurn(e: Entry, text: string, settings: Pick<Settings, "seats" | "h
 /**
  * A saved conversation's turns as plain text, as copiedText writes them but with the date on a
  * new day (see turnStamp), for attaching to another conversation: private turns are marked,
- * failed replies and asides to the readers left out, and files attached or made are named but
- * not included.
+ * failed replies kept only if they got some way (marked as cut off), asides to the readers
+ * left out, and files attached or made are named but not included.
  */
 export function savedConversationText(data: ConversationData): string {
   return data.entries
-    .filter((e) => isSettled(e) && !e.aside)
+    .filter((e) => isOnRecord(e) && !e.aside)
     .map((e, i, settled) => {
       const attached = (e.attachments ?? []).map((a) => a.name);
       const made = (e.made ?? []).filter((f) => !f.removed).map((f) => f.name);
       const files = [
         attached.length ? `(attached: ${attached.join(", ")})` : "",
         made.length ? `(made: ${made.join(", ")})` : "",
+        isFailed(e) ? cutOffNote(e.speakerName) : "",
       ];
       return plainTurn(e, [e.text, ...files].filter(Boolean).join("\n\n"), data, turnStamp(e, settled[i - 1]));
     })
@@ -607,6 +618,7 @@ details.file summary { cursor: pointer; }
 .foot { display: flex; gap: 1rem; justify-content: flex-end; font-size: 0.78rem; color: var(--muted); margin-top: 0.35rem; }
 .foot.details { display: block; margin-top: 0.45rem; padding: 0.45rem 0.7rem; font-size: 0.82rem; line-height: 1.5; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
 .foot.details p { margin: 0; }
+.foot.failed { justify-content: flex-start; color: #a3261b; overflow-wrap: anywhere; }
 .foot.details table.costs { border-collapse: collapse; margin: 0.15rem 0; font-variant-numeric: tabular-nums; }
 .foot.details .costs th { font-weight: normal; text-align: left; padding: 0 0.8rem 0 0; }
 .foot.details .costs td { padding: 0 0.8rem 0 0; }

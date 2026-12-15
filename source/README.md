@@ -206,11 +206,11 @@ keypress never pays for a reply.
 | your own name              | "…Grok always says this, Bill."     | No participant sees it: an aside (see Asides to the readers).                |
 | nothing of these           | "…that's my view."                  | Whoever spoke last replies, unless your message starts with a name (below).  |
 
-- **Names stay in your message; the other words are for Dialog.** "What do you think,
-  Grok?" is shown and sent just as you typed it, while "team", "privately" and "only" come
-  off ("What do you think, team?" becomes "What do you think?"). Either way your message is
-  marked with a stage direction: "(to Grok)", "(to everyone, in turn)". The participants are
-  told the same in plain words, so everyone knows whom you asked.
+- **Names and "team" stay in your message.** "What do you think, Grok?" and "What do you
+  think, team?" are shown and sent just as you typed them; only a final "privately" or
+  "only" comes off ("…, Grok, privately" becomes "…, Grok"). Your message is also marked
+  with a stage direction: "(to Grok)", "(to everyone, in turn)". The participants are told
+  the same in plain words, so everyone knows whom you asked.
 - **Or start with a name and a comma:** "Claude, what say you on these points" asks Claude,
   when the end names no one (the end wins: "Claude, you're wrong. Grok?" asks Grok). The
   name stays in your message, which is marked "(to Claude)". It must be one name with a
@@ -353,7 +353,7 @@ participants are sent the new text in full.
 
 **A sleeping participant you ask by name** wakes for that reply and goes back to sleep after
 it, with a line before and a line after. In a private exchange those lines are private too. If
-the reply fails, its wake line goes away.
+the reply fails before any of it arrives, its wake line goes away.
 
 **When a line appears.** When you finish the change: when you leave the Role or name box, close
 Settings, or choose from a menu. Until someone next speaks, you can change your mind: put a
@@ -416,9 +416,12 @@ are saved and copied along with the turns, and can be ticked for Save Selected.
   the conversation goes on, and a saved conversation has it too, covering the turns saved.
 - **× on a turn** (it appears when you hover) removes it, so no participant sees it again.
 - **A stopped reply** keeps what arrived, and the others see it.
-- **When a reply fails**, Dialog shows OpenRouter's message and whatever details it sent
-  (which host failed, the request id). **Try again** replaces it with a fresh attempt. Failed
-  replies are never shown to any participant.
+- **When a reply fails**, it stays in the conversation, with whatever arrived before the
+  error and OpenRouter's message and whatever details it sent (which host failed, the request
+  id). If some of the reply arrived, the participants see that part, marked as cut off by an
+  error; if none did, no participant sees it. To try again, press the seat's **Speak** (or
+  just Return, since it spoke last); if you'd rather not keep the failed reply, remove it
+  with its ×.
 - **When a model is withdrawn** from OpenRouter, its card says so and its replies fail; choose
   another model with the seat's model button. The seat keeps its name, role and earlier
   turns. Ids beginning with "\~" follow the newest version and don't go away.
@@ -501,10 +504,11 @@ participant may offer one.
   an earlier version of Dialog lists everyone as of the time of saving, and says so.) Then every turn with its time
   (the date as well on the first turn of each day), private exchanges and asides included and marked;
   your messages exactly as you typed them, with the words at the end that Dialog took off
-  ("…, team independently", "…, Grok, privately"), which the participants themselves never
+  ("…, Grok, privately", "…, team only"), which the participants themselves never
   see; attached images and files; the participants' files;
   sources; and each reply's cost and speed. Thinking that is open on screen is saved too,
-  open above its reply; folded-up thinking and failed replies are left out.
+  open above its reply; folded-up thinking is left out. Failed replies are saved with their
+  error message.
 - **Save Selected:** tick the box beside some turns (it shows when you point at a turn) and
   the button becomes Save Selected, which saves just those turns. Once they're saved the
   ticks are cleared, so the button reads Save All again.

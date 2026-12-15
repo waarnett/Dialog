@@ -5,7 +5,7 @@
 // order. Every access is guarded: if storage is unavailable, Dialog still works, it just can't
 // remember anything.
 
-import { defaultSettings, isSettled, madeFileFrom, MODEL_SORTS, newId, newSession, SEAT_COLORS, splitFiles, upgradeHouseRules, type ModelSort } from "./engine";
+import { defaultSettings, isFinished, madeFileFrom, MODEL_SORTS, newId, newSession, SEAT_COLORS, splitFiles, upgradeHouseRules, type ModelSort } from "./engine";
 import type { ModelInfo } from "./openrouter";
 import type { Attachment, Cast, Entry, MadeFile, Opening, Seat, Session, Settings } from "./types";
 
@@ -365,7 +365,7 @@ const DATA_OPEN = `<script type="application/json" id="${CONVERSATION_FORMAT}">`
 
 /**
  * A saved page with the data to resume it added at the end: the turns (all of them, or just
- * those in `only`, which then leaves out failed replies, as the page does), with every
+ * those in `only`, which then leaves out replies still arriving, as the page does), with every
  * attachment and every file made in full, and the participants, house rules, your name and
  * About you. Never the keys, the LM Studio address or the participants' thinking.
  */
@@ -399,7 +399,7 @@ export interface ConversationData {
  * changing the conversation afterwards doesn't change it. Thinking is never included.
  */
 export function conversationData(session: Session, settings: Settings, only?: ReadonlySet<string>, savedAt = new Date()): ConversationData {
-  const entries = only?.size ? session.entries.filter((e) => only.has(e.id) && isSettled(e)) : session.entries;
+  const entries = only?.size ? session.entries.filter((e) => only.has(e.id) && isFinished(e)) : session.entries;
   const data: ConversationData = {
     format: CONVERSATION_FORMAT,
     version: 1,

@@ -344,7 +344,6 @@ a.brand-version { color: var(--accent); text-underline-offset: 2px; }
 .entry .sources ul { margin: 0.15rem 0 0; padding-left: 1.1rem; }
 .entry .sources a { color: inherit; }
 .entry .err { color: var(--error); font-size: 0.9rem; margin-top: 0.4rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
-.entry .err .retry { display: block; margin-top: 0.4rem; color: var(--ink); font-size: 0.85rem; }
 
 .entry .foot {
   margin-top: 0.35rem;

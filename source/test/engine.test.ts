@@ -156,18 +156,24 @@ test("empty conversation gets an opener; a seat opening first gets one prepended
   assert.equal(m2[1]?.content, `${D} Claude says:\nI'll start.`);
 });
 
-test("failed and still-arriving replies are never shown; stopped ones are", () => {
+test("a failed reply is shown as far as it got, marked as cut off, without its error; empty failures and replies still arriving aren't; stopped ones are", () => {
   const s = setup();
   const [A, B] = s.seats as [Seat, Seat];
   const entries = [
     human("Q"),
     bot(B, "partial answer", { status: "error", error: "boom" }),
+    bot(B, "", { status: "error", error: "nothing came" }),
     bot(B, "", { status: "streaming" }),
     bot(B, "cut short", { status: "stopped" }),
   ];
   const text = buildMessages(A, s, entries).map((x) => x.content).join("\n");
-  assert.ok(!text.includes("partial answer"));
+  assert.ok(text.includes("Grok says:\npartial answer\n\n(Grok's reply was cut off by an error before it was finished.)"));
+  assert.ok(!text.includes("boom") && !text.includes("nothing came"), "the error itself is never sent");
   assert.ok(text.includes("Grok says:\ncut short"));
+  // Its own failed reply: what it said, then a note, so that it is asked to go on.
+  const own = buildMessages(B, s, [human("Q"), bot(B, "partial answer", { status: "error", error: "boom" })]);
+  assert.match(String(own.at(-2)?.content), /partial answer$/);
+  assert.deepEqual(own.at(-1), { role: "user", content: "(Your reply above was cut off by an error before it was finished.)" });
 });
 
 test("system prompt lists participants, marks 'you', appends the role, fills the date", () => {
@@ -595,7 +601,7 @@ test("“team” at the end calls on everyone; “independently, team” on each
   assert.equal(editDistance("kitten", "sitting"), 3);
 });
 
-test("names at the end stay in the message; “team” comes off, the sentence's own punctuation staying", () => {
+test("names and “team” at the end stay in the message", () => {
   const seat = (id: string, name: string) => ({ id, name, model: "m", role: "", effort: "default", color: "#000" });
   const seats = [seat("A", "Claude"), seat("B", "Claude 2"), seat("G", "Grok")];
   const read = (t: string) => {
@@ -606,15 +612,15 @@ test("names at the end stay in the message; “team” comes off, the sentence's
   assert.deepEqual(read("Over to you, Claude 2."), ["Over to you, Claude 2.", "B"]);
   assert.deepEqual(read("Thoughts? Grok."), ["Thoughts? Grok.", "G"]);
   assert.deepEqual(read("Grok"), ["Grok", "G"], "just the name");
-  assert.deepEqual(read("What do you all think, team?"), ["What do you all think?", "in turn"]);
-  assert.deepEqual(read("What do you all think, tema?"), ["What do you all think?", "in turn"]);
-  assert.deepEqual(read("Your views, independantly, team."), ["Your views.", "independently"]);
-  assert.deepEqual(read("Your views — team, independently!"), ["Your views!", "independently"]);
-  assert.deepEqual(read("Line one\nLine two, team"), ["Line one\nLine two", "in turn"], "line breaks inside are kept");
-  assert.deepEqual(read("independently, team"), ["", "independently"]);
-  assert.deepEqual(read("Your views, in parallel, team."), ["Your views.", "independently"], "“in parallel” comes off whole");
-  assert.deepEqual(read("Your views — team, in parallel!"), ["Your views!", "independently"]);
-  assert.deepEqual(read("Your views, parallel team"), ["Your views", "independently"]);
+  assert.deepEqual(read("What do you all think, team?"), ["What do you all think, team?", "in turn"]);
+  assert.deepEqual(read("What do you all think, tema?"), ["What do you all think, tema?", "in turn"], "kept as typed");
+  assert.deepEqual(read("Your views, independantly, team."), ["Your views, independantly, team.", "independently"]);
+  assert.deepEqual(read("Your views — team, independently!"), ["Your views — team, independently!", "independently"]);
+  assert.deepEqual(read("Line one\nLine two, team"), ["Line one\nLine two, team", "in turn"], "line breaks inside are kept");
+  assert.deepEqual(read("independently, team"), ["independently, team", "independently"]);
+  assert.deepEqual(read("Your views, in parallel, team."), ["Your views, in parallel, team.", "independently"], "“in parallel”");
+  assert.deepEqual(read("Your views — team, in parallel!"), ["Your views — team, in parallel!", "independently"]);
+  assert.deepEqual(read("Your views, parallel team"), ["Your views, parallel team", "independently"]);
   assert.deepEqual(read("Run these in parallel."), ["Run these in parallel.", null], "with no one called, it's just words");
   assert.deepEqual(read("Nothing for Dialog here."), ["Nothing for Dialog here.", null]);
   assert.deepEqual(read("Think about the long term."), ["Think about the long term.", null]);
@@ -634,7 +640,7 @@ test("a name and a comma at the start of your message ask that participant, when
   assert.deepEqual(read("claude 2, your view?"), ["claude 2, your view?", "B", true, false], "case; the longest name");
   assert.deepEqual(read("**Grok**, really?"), ["**Grok**, really?", "G", true, false], "emphasis around it");
   assert.deepEqual(read("Claude, you're wrong. Grok?"), ["Claude, you're wrong. Grok?", "G", false, false], "the end wins");
-  assert.deepEqual(read("Claude, your views, team"), ["Claude, your views", null, false, false], "and so does “team”");
+  assert.deepEqual(read("Claude, your views, team"), ["Claude, your views, team", null, false, false], "and so does “team”");
   assert.deepEqual(read("Claude, keep this between us, privately"), ["Claude, keep this between us", "A", true, true]);
   assert.deepEqual(read("Claude, answer in one sentence only"), ["Claude, answer in one sentence only", "A", true, false], "“only” alone is just a word");
   assert.deepEqual(read("Claude's point is good"), ["Claude's point is good", null, false, false], "a possessive");
@@ -668,7 +674,7 @@ test("a list of names at the end asks just those participants, in the order name
   assert.deepEqual(read("Your view, Grok, in parallel."), ["Your view, Grok, in parallel.", "G", null, false], "one name: “in parallel” does nothing");
   assert.deepEqual(read("Rock and roll, Grok"), ["Rock and roll, Grok", "G", null, false], "“and” only joins names");
   assert.deepEqual(read("Ask the grand Grok"), ["Ask the grand Grok", "G", null, false]);
-  assert.deepEqual(read("Thoughts, team?"), ["Thoughts?", "", "in turn", true]);
+  assert.deepEqual(read("Thoughts, team?"), ["Thoughts, team?", "", "in turn", true]);
 
   const label = (a: Parameters<typeof addresseeLabel>[0], forModels = false) => addresseeLabel(a, forModels);
   const pair = { seats: [{ id: "A", name: "Claude" }, { id: "G", name: "Grok" }], how: "in turn" as const };
@@ -858,7 +864,7 @@ test("“…privately” as the very last word: private to whoever the message i
   assert.deepEqual(read("Between us, Claude and Grok, privately."), ["Between us, Claude and Grok.", "A G", "in turn", false, true]);
   assert.deepEqual(read("Your views, Claude and Grok, independently, privately"), ["Your views, Claude and Grok, independently", "A G", "independently", false, true]);
   assert.deepEqual(read("Just between us, privately"), ["Just between us", "", null, false, true], "naming no one");
-  assert.deepEqual(read("Thoughts, team, privatly"), ["Thoughts", "", "in turn", true, true], "a slip, and “team”");
+  assert.deepEqual(read("Thoughts, team, privatly"), ["Thoughts, team", "", "in turn", true, true], "a slip, and “team”");
   assert.deepEqual(read("Let's keep this private"), ["Let's keep this private", "", null, false, false], "“private” isn't “privately”");
   assert.deepEqual(read("We spoke privately, Grok"), ["We spoke privately, Grok", "G", null, false, false], "only as the very last word");
   assert.deepEqual(read("privately"), ["", "", null, false, true]);
@@ -874,7 +880,7 @@ test("“…only” right after names or “team” means “privately”; anywh
   assert.deepEqual(read("What do you think, Grok only?"), ["What do you think, Grok?", "G", null, false, true]);
   assert.deepEqual(read("Between us, Claude and Grok, only."), ["Between us, Claude and Grok.", "A G", "in turn", false, true]);
   assert.deepEqual(read("Your views, Claude and Grok, in parallel, only"), ["Your views, Claude and Grok, in parallel", "A G", "independently", false, true]);
-  assert.deepEqual(read("Thoughts, team only"), ["Thoughts", "", "in turn", true, true], "“team”");
+  assert.deepEqual(read("Thoughts, team only"), ["Thoughts, team", "", "in turn", true, true], "“team”");
   assert.deepEqual(read("Hush, Grok, ONLY"), ["Hush, Grok", "G", null, false, true], "case doesn't matter");
   assert.deepEqual(read("Answer in one sentence only"), ["Answer in one sentence only", "", null, false, false], "no name before it");
   assert.deepEqual(read("Just between us, only"), ["Just between us, only", "", null, false, false], "naming no one");

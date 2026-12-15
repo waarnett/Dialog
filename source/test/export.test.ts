@@ -30,7 +30,7 @@ const opusInfo = {
   tools: true,
 };
 
-test("whole conversation: participants, private marks, files, sources, costs; failures left out", () => {
+test("whole conversation: participants, private marks, files, sources, costs; failures kept, with their error", () => {
   const s = setup();
   const [A, B] = s.seats as [Seat, Seat];
   const entries: Entry[] = [
@@ -63,7 +63,7 @@ test("whole conversation: participants, private marks, files, sources, costs; fa
   // Turns
   assert.ok(html.includes('<span class="direction">(privately, to Grok)</span>'));
   assert.ok(html.includes('<span class="direction">(privately, to Bill)</span>'));
-  assert.ok(!html.includes("broken"), "failed replies are left out");
+  assert.ok(html.includes("<p>broken</p>") && html.includes('<div class="foot failed"><span>x</span></div>'), "a failed reply is kept, with its error");
   assert.ok(html.includes('<div class="foot"><span>stopped early</span></div>'), "stopped early stays after the text");
   assert.ok(html.includes(`<span class="time">${turnStamp({ time: T })}</span><span class="name">Bill</span>`), "each turn's time, the first with the date");
   assert.ok(html.includes(`<span class="time">${formatTime(new Date(T))}</span><span class="name">Claude</span>`), "the same day: the time alone");
@@ -199,9 +199,9 @@ test("Save All lists only the participants who have spoken", () => {
   const people = list(conversationHtml(session, s, { render }));
   assert.ok(people.includes('<span class="name">Bill</span>') && people.includes('<span class="name">Claude</span>'));
   assert.ok(!people.includes("Grok"), "never spoke: left off");
-  // A failed reply doesn't count as speaking.
-  session.entries.push(bot(s.seats[1] as Seat, "broken", { status: "error", error: "x" }));
-  assert.ok(!list(conversationHtml(session, s, { render })).includes("Grok"));
+  // A failed reply is saved, so it counts as speaking.
+  session.entries.push(bot(s.seats[1] as Seat, "", { status: "error", error: "x" }));
+  assert.ok(list(conversationHtml(session, s, { render })).includes("Grok"));
   // Only the participants speak: you aren't listed.
   const bots = list(conversationHtml({ startedAt: T, entries: [bot(A, "Alone.")] }, s, { render }));
   assert.ok(!bots.includes("human moderator") && bots.includes("Claude"));
@@ -240,7 +240,7 @@ test("only the ticked turns, and only the participants who speak in them", () =>
   const b = bot(B, "A river.", { cost: 0.01 });
   const broken = bot(B, "broken", { status: "error", error: "x" });
   const session = { startedAt: T, entries: [q, a, b, broken] };
-  const html = conversationHtml(session, s, { render, savedAt: new Date(2026, 9, 7, 22, 5), only: new Set([a.id, broken.id]) });
+  const html = conversationHtml(session, s, { render, savedAt: new Date(2026, 9, 7, 22, 5), only: new Set([a.id]) });
 
   assert.ok(html.includes("<p>Change.</p>"));
   assert.ok(!html.includes("What is time?") && !html.includes("A river.") && !html.includes("broken"));
@@ -388,9 +388,16 @@ test("copied turns: name, direction and model in the margin, the selected text b
     copiedText(turns, s),
     "00:00 Bill\nWhat is time?\n\n00:00 Claude\nanthropic/claude-opus-5.5\nChange.\n\nx\n\n00:00 Grok (privately, to Bill)\nx-ai/grok-4.7\nSec".replace(/00:00/g, formatTime(new Date(T))),
   );
+
+  // A failed reply: what arrived, and its error when that was selected too.
+  const failed = bot(A, "Half a th", { status: "error", error: "The host stopped." });
+  const both = copiedHtml([turn(failed, "<p>Half a th</p>", "Half a th", { error: true })], s);
+  assert.ok(both.includes("Half a th") && both.includes("color: #a3261b; margin-top: 0.5em; padding-left: 1em;\">The host stopped.</div>"));
+  assert.ok(!copiedHtml([turn(failed, "<p>Half a th</p>", "Half a th")], s).includes("The host stopped."), "not selected: left out");
+  assert.equal(copiedText([turn(failed, "", "Half a th", { error: true })], s), `${formatTime(new Date(T))} Claude\nanthropic/claude-opus-5.5\nHalf a th\n\n(The host stopped.)`);
 });
 
-test("a saved conversation as plain text: private turns marked, files named, failures left out", () => {
+test("a saved conversation as plain text: private turns marked, files named, empty failures left out", () => {
   const s = setup();
   const [A, B] = s.seats as [Seat, Seat];
   const entries: Entry[] = [

@@ -427,10 +427,35 @@ export function privateNamesFor(group: string[] | undefined, seats: Seat[]): Rec
 /** How an aside to the readers is marked, as a stage direction without the parentheses. */
 export const ASIDE_LABEL = "aside, to the readers";
 
+/** Has this reply anything in it: text or a file? */
+function hasContent(e: Entry): boolean {
+  return e.text.trim() !== "" || (e.made?.length ?? 0) > 0;
+}
+
 /** Is this entry part of the shared record (as opposed to failed or still arriving)? */
 export function isSettled(e: Entry): boolean {
   if (e.speaker === "human" || e.speaker === "stage") return true;
-  return (e.status === "done" || e.status === "stopped") && (e.text.trim() !== "" || (e.made?.length ?? 0) > 0);
+  return (e.status === "done" || e.status === "stopped") && hasContent(e);
+}
+
+/** A reply that ended in an error. It stays in the conversation, with whatever arrived before it. */
+export function isFailed(e: Entry): boolean {
+  return e.speaker !== "human" && e.speaker !== "stage" && e.status === "error";
+}
+
+/** What the participants see: the settled record, and failed replies that got some way (marked as cut off). */
+export function isOnRecord(e: Entry): boolean {
+  return isSettled(e) || (isFailed(e) && hasContent(e));
+}
+
+/** Finished, one way or another (not still arriving): shown, and saved. */
+export function isFinished(e: Entry): boolean {
+  return isSettled(e) || isFailed(e);
+}
+
+/** What a participant is told after a failed reply's text (whose, or its own). */
+export function cutOffNote(name: string | undefined): string {
+  return name ? `(${name}'s reply was cut off by an error before it was finished.)` : "(Your reply above was cut off by an error before it was finished.)";
 }
 
 // ---------------------------------------------------------------------------
@@ -931,7 +956,7 @@ export function replacedFiles(entries: Entry[]): Set<string> {
   const latest = new Map<string, string>();
   const replaced = new Set<string>();
   for (const e of entries) {
-    if (!isSettled(e)) continue;
+    if (!isOnRecord(e)) continue;
     for (const f of e.made ?? []) {
       if (f.removed) continue;
       const key = f.name.toLowerCase();
@@ -1043,6 +1068,7 @@ function entryParts(
   label = `${stamp} ${label}`;
   const parts: ContentPart[] = [{ type: "text", text: e.text.trim() ? `${label}\n${e.text}` : label }];
   for (const f of e.made ?? []) parts.push({ type: "text", text: madeFileText(f, e.speakerName, humanName, replaced) });
+  if (isFailed(e)) parts.push({ type: "text", text: cutOffNote(e.speakerName) });
 
   for (const a of files) {
     if (!a.data) {
@@ -1100,7 +1126,7 @@ export function buildMessages(
   // What this seat can see; among its files, the ones replaced by a later version. Changes
   // from before it joined, and its role as it joined, are in its standing instructions already.
   const joined = entries.findIndex((e) => e.joins === seat.id);
-  const seen = entries.filter((e, i) => isSettled(e) && canSee(seat.id, e) && !(e.change && (e.change.atJoin || i < joined)));
+  const seen = entries.filter((e, i) => isOnRecord(e) && canSee(seat.id, e) && !(e.change && (e.change.atJoin || i < joined)));
   const replaced = replacedFiles(seen);
   seen.forEach((e, i) => {
     // Every turn begins with when it began, the date too on a new day (as of the turn before it here).
@@ -1111,6 +1137,7 @@ export function buildMessages(
       // Its own reply, after just its time, with its own files as it wrote them (or a note where they're gone).
       const own = [e.text, ...(e.made ?? []).map((f) => madeFileText(f, e.speakerName, settings.humanName, replaced))];
       push("assistant", text(`${stamp}\n${own.filter((t) => t.trim()).join("\n\n")}`));
+      if (isFailed(e)) push("user", text(cutOffNote(undefined)));
     } else {
       push("user", entryParts(e, settings.humanName, abilities, settings.seats, replaced, seat.id, stamp));
     }
@@ -1434,7 +1461,7 @@ export function teamCall(text: string): TeamCall | undefined {
 
 /** What Return should do with a message, read from its last words, and the message as the participants read it. */
 export interface Addressing {
-  /** The message as the participants should read it: names stay; "team", "privately" and "only" at the end come off. */
+  /** The message as the participants should read it: names and "team" stay; a final "privately" or "only" comes off. */
   text: string;
   /** The participants named at the end ("…, Grok?", "…, Claude and Grok?"), in the order named. */
   seats: Seat[];
@@ -1521,10 +1548,10 @@ function withoutEnd(text: string, cut: number, tail: number): string {
  *   also with "&", "+" or "/"), optionally with "independently" (or "parallel", or "in
  *   parallel") just before or after;
  * - "team" (with or without "independently", "parallel" or "in parallel"): everyone.
- * Names at the end stay in the text ("What do you think, Grok?" is kept as it is); "team"
- * comes off, keeping the sentence's own end punctuation ("What do you think, team?" becomes
- * "What do you think?"), and so does a final "privately" or "only". With none of these, the
- * text comes back unchanged and `seats` is empty.
+ * Names and "team" stay in the text ("What do you think, Grok?" is kept as it is); only a
+ * final "privately" or "only" comes off, keeping the sentence's own end punctuation ("Your
+ * view, Grok, privately?" becomes "Your view, Grok?"). With none of these, the text comes
+ * back unchanged and `seats` is empty.
  */
 export function readAddress(text: string, seats: Seat[]): Addressing {
   const tail = lastWordEnd(text);
@@ -1564,7 +1591,7 @@ export function readAddress(text: string, seats: Seat[]): Addressing {
       }
     }
     // The names (and "independently") stay in the message, which reads naturally with them
-    // ("What do you think, Grok?"); only a final "privately" or "only" comes off.
+    // ("What do you think, Grok?"), as "team" does; only a final "privately" or "only" comes off.
     const rest = { seats: found, call: found.length > 1 ? (independently ? ("independently" as const) : ("in turn" as const)) : undefined };
     return privately ? finish(lastWord.start, rest) : { text, ...rest };
   }
@@ -1590,7 +1617,8 @@ export function readAddress(text: string, seats: Seat[]): Addressing {
     const apart = apartEndingAt(text, stop) ?? last.start;
     first = wordEndingAt(text, skipSeparators(text, apart))?.start ?? apart;
   }
-  return finish(first, { seats: [], everyone: true, call });
+  const rest = { seats: [], everyone: true, call };
+  return privately ? finish(lastWord.start, rest) : { text, ...rest };
 }
 
 /**
