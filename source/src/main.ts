@@ -177,7 +177,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.38";
+const VERSION = "2.39.1";
 
 const els = {
   transcript: byId("transcript"),
@@ -2119,6 +2119,7 @@ interface SeatControls {
   copy?: HTMLButtonElement;
   remove?: HTMLButtonElement;
   cost?: HTMLElement;
+  context?: HTMLElement;
   /** Redraw the parts of the card that depend on the seat's model. */
   refreshModel?: () => void;
 }
@@ -2274,6 +2275,7 @@ function seatCard(seat: Seat): HTMLElement {
     "×",
   );
   const cost = h("span", { class: "seat-cost", title: "This seat's cost in this conversation" });
+  const context = h("span", { class: "seat-context" });
   const sleep = sleepBox(seat);
 
   // The handle for reordering: drag it, or focus it and press ↑ or ↓.
@@ -2371,10 +2373,10 @@ function seatCard(seat: Seat): HTMLElement {
         seat.role,
       ),
     ),
-    h("div", { class: "seat-actions" }, speakBtn, stopBtn, cost),
+    h("div", { class: "seat-actions" }, speakBtn, stopBtn, context, cost),
   );
 
-  seatControls.set(seat.id, { card, grip, sleep, speak: speakBtn, stop: stopBtn, copy: copyBtn, remove: removeBtn, cost, refreshModel });
+  seatControls.set(seat.id, { card, grip, sleep, speak: speakBtn, stop: stopBtn, copy: copyBtn, remove: removeBtn, cost, context, refreshModel });
   return card;
 }
 
@@ -2539,8 +2541,36 @@ function updateSeatStatus(): void {
       const spent = seatCost(seat.id);
       c.cost.textContent = spent > 0 ? formatCost(spent) : "";
     }
+    if (c.context) showContext(c.context, seat.id);
   }
   els.btnAddSeat.disabled = false;
+}
+
+/**
+ * How much of its model's context window a seat used: the tokens it read for its latest
+ * reply ("Context: 42,310 (21%)"), amber past 80%, red past 95%. Empty before it has replied.
+ */
+function showContext(el: HTMLElement, seatId: string): void {
+  const last = [...session.entries].reverse().find((e) => e.speaker === seatId && e.usage && e.usage.promptTokens > 0);
+  el.classList.remove("near-full", "full");
+  if (!last?.usage) {
+    el.textContent = "";
+    el.removeAttribute("title");
+    return;
+  }
+  const read = last.usage.promptTokens;
+  const limit = modelInfo(last.seatModel ?? seatById(seatId)?.model ?? "")?.contextLength ?? 0;
+  const n = (x: number) => x.toLocaleString("en-US");
+  if (limit > 0) {
+    const share = read / limit;
+    const pct = share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
+    el.textContent = `Context: ${n(read)} (${pct})`;
+    el.title = `At its last reply it read ${n(read)} of the ${n(limit)} tokens its model can take`;
+    el.classList.add(share > 0.95 ? "full" : share > 0.8 ? "near-full" : "ok");
+  } else {
+    el.textContent = `Context: ${n(read)}`;
+    el.title = `At its last reply it read ${n(read)} tokens (the model's limit isn't known)`;
+  }
 }
 
 function removeSeat(id: string): void {

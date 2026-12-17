@@ -1485,11 +1485,30 @@
         gap: 0.5rem;
       }
 
-      .seat-actions .seat-cost {
+      .seat-actions .seat-context {
         margin-left: auto;
         color: var(--muted);
         font-size: 0.85rem;
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .seat-actions .seat-context.near-full {
+        color: var(--aside-line);
+      }
+
+      .seat-actions .seat-context.full {
+        color: var(--error);
+      }
+
+      .seat-actions .seat-cost {
+        color: var(--muted);
+        font-size: 0.85rem;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .seat-actions .seat-context:empty+.seat-cost {
+        margin-left: auto;
       }
 
       .seat label.sleep {
@@ -6517,7 +6536,7 @@ footer { margin-top: 2.5rem; color: var(--muted); font-size: 0.85rem; border-top
             if (c !== null && c !== void 0 && c !== false) el.append(c);
           return el;
         }
-        var VERSION = "2.38";
+        var VERSION = "2.39.1";
         var els = {
           transcript: byId("transcript"),
           sessionCost: byId("session-cost"),
@@ -8594,6 +8613,9 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
             class: "seat-cost",
             title: "This seat's cost in this conversation"
           });
+          const context = h("span", {
+            class: "seat-context"
+          });
           const sleep = sleepBox(seat);
           const grip = h(
             "span", {
@@ -8698,7 +8720,7 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
             ),
             h("div", {
               class: "seat-actions"
-            }, speakBtn, stopBtn, cost)
+            }, speakBtn, stopBtn, context, cost)
           );
           seatControls.set(seat.id, {
             card,
@@ -8709,6 +8731,7 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
             copy: copyBtn,
             remove: removeBtn,
             cost,
+            context,
             refreshModel
           });
           return card;
@@ -8863,8 +8886,36 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
               const spent = seatCost(seat.id);
               c.cost.textContent = spent > 0 ? formatCost(spent) : "";
             }
+            if (c.context) showContext(c.context, seat.id);
           }
           els.btnAddSeat.disabled = false;
+        }
+
+        function showContext(el, seatId) {
+          const last = [...session.entries].reverse().find((e) => e.speaker === seatId && e
+            .usage && e.usage.promptTokens > 0);
+          el.classList.remove("near-full", "full");
+          if (!last?.usage) {
+            el.textContent = "";
+            el.removeAttribute("title");
+            return;
+          }
+          const read2 = last.usage.promptTokens;
+          const limit = modelInfo(last.seatModel ?? seatById(seatId)?.model ?? "")
+            ?.contextLength ?? 0;
+          const n = (x) => x.toLocaleString("en-US");
+          if (limit > 0) {
+            const share = read2 / limit;
+            const pct = share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
+            el.textContent = `Context: ${n(read2)} (${pct})`;
+            el.title =
+              `At its last reply it read ${n(read2)} of the ${n(limit)} tokens its model can take`;
+            el.classList.add(share > 0.95 ? "full" : share > 0.8 ? "near-full" : "ok");
+          } else {
+            el.textContent = `Context: ${n(read2)}`;
+            el.title =
+              `At its last reply it read ${n(read2)} tokens (the model's limit isn't known)`;
+          }
         }
 
         function removeSeat(id) {

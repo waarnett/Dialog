@@ -119,6 +119,12 @@ Each participant (a "seat") has a card on the right:
 - **+ copy** adds another seat with the same model and settings, but no role. **×** removes
   the seat; its earlier contributions stay in the conversation.
 - The participant's **cost so far** is at the bottom right of the card.
+- **Context** beside it shows how much of the model's context window the participant used at
+  its last reply: the tokens it read (the conversation as it sees it, with its role and any
+  attached files) and what share of the model's limit that is, e.g. "Context: 42,310 (21%)".
+  Hover over it for the limit itself. It turns amber past 80% and red past 95%; a reply that
+  would go past 100% fails. The figure is from the last reply, so the next one reads a
+  little more.
 
 Web search and page reading are always on for models that can use them; the card says so
 when a model can't.

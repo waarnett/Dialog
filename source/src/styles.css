@@ -712,7 +712,11 @@ a.brand-version { color: var(--accent); text-underline-offset: 2px; }
 .seat details summary { cursor: pointer; font-size: 0.9rem; color: var(--muted); }
 .seat details textarea { margin-top: 0.35rem; font-family: var(--font-text); }
 .seat-actions { display: flex; align-items: center; gap: 0.5rem; }
-.seat-actions .seat-cost { margin-left: auto; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.seat-actions .seat-context { margin-left: auto; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.seat-actions .seat-context.near-full { color: var(--aside-line); }
+.seat-actions .seat-context.full { color: var(--error); }
+.seat-actions .seat-cost { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.seat-actions .seat-context:empty + .seat-cost { margin-left: auto; }
 .seat label.sleep { display: flex; gap: 0.3rem; align-items: center; color: var(--muted); font-size: 0.85rem; cursor: pointer; white-space: nowrap; }
 .seat label.sleep input { margin: 0; }
 .seat-opts label.sleep { margin-left: auto; }
