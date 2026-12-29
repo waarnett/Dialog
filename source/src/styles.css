@@ -517,6 +517,7 @@ a.brand-version { color: var(--accent); text-underline-offset: 2px; }
 .chip img { width: 22px; height: 22px; object-fit: cover; border-radius: 3px; margin-left: -0.35rem; }
 .chip .chip-x { border: none; background: transparent; padding: 0 0.35rem; font-size: 1rem; line-height: 1; color: var(--muted); }
 .attach-status { color: var(--error); font-size: 0.85rem; margin-bottom: 0.5rem; }
+.attach-status .attach-note { display: block; color: var(--muted); }
 
 .entry .files {
   grid-column: 2;

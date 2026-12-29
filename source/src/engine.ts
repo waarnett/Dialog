@@ -255,9 +255,12 @@ export function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** "notes.md (text, 12 KB, about 3,000 tokens)". */
+/** The type of a Word document, whose attachment holds its text. */
+export const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+/** "notes.md (text, 12 KB, about 3,000 tokens)"; "draft.docx (Word, as text, 9 KB, …)". */
 export function describeAttachment(a: Attachment): string {
-  const kind = a.kind === "pdf" ? "PDF" : a.kind;
+  const kind = a.kind === "pdf" ? "PDF" : a.mime === DOCX_TYPE ? "Word, as text" : a.kind;
   const bits = [kind, formatBytes(a.size)];
   if (a.tokens) bits.push(`about ${a.tokens.toLocaleString("en-US")} tokens`);
   return `${a.name} (${bits.join(", ")})`;

@@ -37,7 +37,8 @@ TypeScript sources are in `source/src/`:
 | `math.ts`                  | LaTeX in messages shown as mathematics (MathML, via Temml)                                                       |
 | `storage.ts`               | Saving to and loading from the browser's storage                                                                 |
 | `recent.ts`                | The last 25 conversations, kept in the browser's database for Restore…                                           |
-| `attachments.ts`           | Reading dropped or picked files into attachments                                                                 |
+| `attachments.ts`           | Reading pasted, dropped or picked files into attachments                                                         |
+| `docx.ts`                  | Reading a Word document into text                                                                                |
 | `makers.ts`                | Who made each model, and where its logo comes from                                                               |
 | `main.ts`                  | The page: drawing everything and handling clicks                                                                 |
 | `index.html`, `styles.css` | Page skeleton and appearance                                                                                     |

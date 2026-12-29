@@ -4,7 +4,7 @@
 //
 // Steps:
 //   1. esbuild translates the TypeScript in src/ to JavaScript and bundles it into one script.
-//      The libraries it uses (marked, Temml, DOMPurify, js-beautify) go in minified, in a
+//      The libraries it uses (marked, Temml, DOMPurify, js-beautify, fflate) go in minified, in a
 //      script of their own that the pretty-printer leaves alone: they are large, and nobody
 //      needs to read them. Temml's stylesheet goes in as text, and its font as a data: URL.
 //   2. The script, the stylesheet and the images are pasted into src/index.html.
@@ -22,8 +22,8 @@ import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 // script to use. The markers tell the pretty-printer to leave it as it is.
 const librariesBuild = await build({
   stdin: {
-    contents: `import temml from "temml"; import { Marked } from "marked"; import DOMPurify from "dompurify"; import beautify from "js-beautify";
-globalThis.dialogLibraries = { temml, Marked, DOMPurify, beautify };`,
+    contents: `import temml from "temml"; import { Marked } from "marked"; import DOMPurify from "dompurify"; import beautify from "js-beautify"; import { strFromU8, unzipSync } from "fflate";
+globalThis.dialogLibraries = { temml, Marked, DOMPurify, beautify, strFromU8, unzipSync };`,
     resolveDir: ".",
   },
   bundle: true,
@@ -41,11 +41,12 @@ const FROM_LIBRARIES = {
   marked: "export const Marked = dialogLibraries.Marked;",
   dompurify: "export default dialogLibraries.DOMPurify;",
   "js-beautify": "export default dialogLibraries.beautify;",
+  fflate: "export const { strFromU8, unzipSync } = dialogLibraries;",
 };
 const librariesFromPage = {
   name: "libraries-from-page",
   setup(b) {
-    b.onResolve({ filter: /^(temml|marked|dompurify|js-beautify)$/ }, (args) => ({ path: args.path, namespace: "libraries-from-page" }));
+    b.onResolve({ filter: /^(temml|marked|dompurify|js-beautify|fflate)$/ }, (args) => ({ path: args.path, namespace: "libraries-from-page" }));
     b.onLoad({ filter: /.*/, namespace: "libraries-from-page" }, (args) => ({ contents: FROM_LIBRARIES[args.path], loader: "js" }));
   },
 };

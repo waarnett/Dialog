@@ -39,7 +39,9 @@ Safari and Chrome both work.
       spend, and can reset daily, weekly or monthly. You can change the limit later on the
       same page.
    4. **Copy the key** (it starts `sk-or-v1-`) as soon as it is shown: OpenRouter shows it
-      only once. If you lose it, delete it on the Keys page and create another.
+      only once. Copy it with the copy icon <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -0.125em" role="img" aria-label="copy icon"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+      at the right-hand end of the box it is shown in: selecting it with the mouse and pressing
+      ⌘C doesn't copy it. If you lose it, delete it on the Keys page and create another.
 2. **Open Dialog**: online at https://waarnett.github.io/Dialog/, or double-click a copy of
    `index.html` (keep `README.html` beside it).
 3. Click **Settings** (top right), paste the key into **OpenRouter API key**, and put in
@@ -454,8 +456,15 @@ deciding for itself when. OpenRouter does both on its behalf; there is nothing t
 
 ### Attaching files
 
-Drag files onto the conversation, or click **Attach…**. They wait above the input box (×
-drops one) and go out with your next message, privately if the message is private.
+Paste a file (copy it in the Finder with ⌘C, then press ⌘V in Dialog), drag files onto the
+conversation, or click **Attach…**. They wait above the input box (× drops one) and go out
+with your next message, privately if the message is private. If you press Return while a file
+is still being read, the message waits for it.
+
+Pasting works anywhere on the page except in another field, such as a seat's name or role, or
+while a window such as Settings is open. A screenshot can be pasted too. Words copied from
+inside a document go into the input box as text, as usual; to have the participants read the
+whole document, copy the file itself.
 
 - **Text files** (Markdown, plain text, CSV, code and the like) go to every model as text.
   In the conversation, click the triangle by a text file's name to see what's in it (and
@@ -471,12 +480,35 @@ drops one) and go out with your next message, privately if the message is privat
   is told one was shared. A model can misread an image: to check, ask about a detail only
   the picture shows.
 - **PDFs** go to models that read them themselves; for others, OpenRouter converts them to
-  text free. Models in LM Studio get no PDFs: attach the text instead.
-- **Word, Pages, Excel** and similar files can't be read; export them as PDF.
+  text free. Models in LM Studio get no PDFs: attach the text instead. Comments added to a
+  PDF as pop-up notes may not reach any participant, and highlighting may reach only those
+  whose model sees the pages.
+- **Word documents** (`.docx`) are read on your computer and go to every model as text: see
+  below.
+- **Pages, Excel, older Word (`.doc`)** and similar files can't be read; export them as PDF.
 - **Cost:** an attached file is re-read by every participant every time it speaks. Text files
-  show their size in tokens, and Dialog asks before attaching one over 50,000 tokens.
+  and Word documents show their size in tokens, and Dialog asks before attaching one over
+  50,000 tokens.
 - Browsers give a page only a few megabytes of storage, so a very large file may be marked
   "not saved": it lasts until the page closes. Removing its turn frees the space.
+
+### Word documents
+
+- **What the participants get:** the text, with its headings, lists, tables, links, bold and
+  italic, superscripts and subscripts, footnotes and equations. Lists and headings keep the
+  numbers Word shows ("2.1", "(a)"), so everyone can refer to the same section.
+- **Highlighting is kept, with its color,** so you can say "look at the yellow parts".
+- **Comments in the margin are included,** with their authors' names. Delete them from the
+  document first if the participants shouldn't see them.
+- **Tracked changes** are read as if you had accepted them all.
+- **What is left out:** pictures and charts (their places are marked, with their descriptions
+  if they have any), page layout, headers and footers, the table of contents, hidden text, the
+  color of letters, underlining, shaded table cells, and equations made with the old Equation
+  Editor or MathType. If the pictures or the layout matter, export the document as a PDF.
+- **Dialog tells you** above the input box, before you send it, if a document has pictures,
+  old equations, hidden text, tracked changes, highlighting or comments. The participants are
+  told at the head of the text what was left out.
+- A document protected by a password can't be read; save an unprotected copy.
 
 ### Files the participants make
 

@@ -1,12 +1,14 @@
-// Turning files you drop or pick into attachments the models can read.
+// Turning files you paste, drop or pick into attachments the models can read.
 //
 //   text files (Markdown, plain text, CSV, code, ...)  -> sent as text
 //   conversations saved by Dialog                      -> sent as their turns in plain text
 //   images (PNG, JPEG, WebP, GIF)                      -> sent as images; large ones scaled down
 //   PDFs                                               -> sent as files
+//   Word documents (.docx)                             -> read here (docx.ts) and sent as text
 // Anything else is refused with a suggestion.
 
-import { formatBytes, newId } from "./engine";
+import { DocxError, docxLosses, readDocx, type DocxText } from "./docx";
+import { byteSize, DOCX_TYPE, formatBytes, newId } from "./engine";
 import { savedConversationText } from "./export";
 import { savedConversationData } from "./storage";
 import type { Attachment } from "./types";
@@ -16,6 +18,8 @@ export const LARGE_TEXT_TOKENS = 50_000;
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+/** Mostly pictures, in a document this size; only its text is kept. */
+const MAX_DOCX_BYTES = 100 * 1024 * 1024;
 /** A saved conversation's page holds its pictures and files too, so it may be this large. */
 const MAX_SAVED_BYTES = 100 * 1024 * 1024;
 /** Images are scaled so their longer side is at most this (models downscale anyway). */
@@ -26,7 +30,7 @@ const TEXT_EXTENSIONS = new Set(
   ("txt md markdown text csv tsv json jsonl xml yaml yml toml ini cfg conf log html htm css js mjs ts tsx jsx " +
     "py swift c h cpp hpp m mm java kt go rs rb php pl sh zsh bash sql r tex bib rtf srt vtt").split(" "),
 );
-const OFFICE_EXTENSIONS = new Set("doc docx pages odt xls xlsx numbers ods ppt pptx key odp".split(" "));
+const OFFICE_EXTENSIONS = new Set("doc pages odt xls xlsx numbers ods ppt pptx key odp".split(" "));
 
 export class AttachError extends Error {}
 
@@ -105,12 +109,36 @@ function textFile(name: string, text: string, confirmLarge: (message: string) =>
 }
 
 /**
+ * The files in what is being pasted. Copying a file in the Finder and pasting it gives that
+ * file; so does pasting a screenshot. But text copied from Word or Excel comes with a picture
+ * of itself: that is a paste of text, not of a file, so it gives none.
+ */
+export function pastedFiles(data: Pick<DataTransfer, "files" | "getData"> | null): File[] {
+  const files = Array.from(data?.files ?? []);
+  if (!data || !files.length) return [];
+  const copiedText = data.getData("text/html").trim() !== "" && data.getData("text/plain").trim() !== "";
+  return copiedText && files.every((f) => f.type.startsWith("image/")) ? [] : files;
+}
+
+/** What the models are told at the head of a Word document's text, so they don't take what's missing for the author's omission. */
+function docxHeader(doc: DocxText): string {
+  const notes = ["page layout, headers and footers left out", ...docxLosses(doc.counts)];
+  if (doc.counts.highlights) notes.push('the author\'s highlighting shown as <mark color="…">…</mark>');
+  return `(A Word document, converted to text by Dialog: ${notes.join("; ")}.)`;
+}
+
+/**
  * Read one file into an attachment, or throw AttachError with a plain explanation.
  * A conversation saved by Dialog (Save All or Save Selected) is attached as its turns in plain
  * text, without the page and data around them.
- * `confirmLarge` is asked before a very large text file is accepted.
+ * `confirmLarge` is asked before a very large text file is accepted. `tell` is given
+ * anything worth knowing about a file that was accepted.
  */
-export async function readAttachment(file: File, confirmLarge: (message: string) => boolean): Promise<Attachment> {
+export async function readAttachment(
+  file: File,
+  confirmLarge: (message: string) => boolean,
+  tell: (message: string) => void = () => {},
+): Promise<Attachment> {
   const ext = extOf(file.name);
   const base = { id: newId(), name: file.name || "unnamed" };
 
@@ -125,6 +153,30 @@ export async function readAttachment(file: File, confirmLarge: (message: string)
     const raw = await readAs<string>(file, "dataURL");
     const data = raw.replace(/^data:[^;,]*/, "data:application/pdf");
     return { ...base, kind: "pdf", mime: "application/pdf", size: file.size, data };
+  }
+
+  if (file.type === DOCX_TYPE || ext === "docx") {
+    if (file.size > MAX_DOCX_BYTES) throw new AttachError(`${file.name} is too large (${formatBytes(file.size)}); the limit for Word documents is ${formatBytes(MAX_DOCX_BYTES)}.`);
+    const bytes = new Uint8Array(await readAs<ArrayBuffer>(file, "buffer"));
+    let doc: DocxText;
+    try {
+      doc = readDocx(bytes);
+    } catch (err) {
+      const why = err instanceof DocxError ? err.message : "something in it is not as Dialog expects. Export it as a PDF and use that instead";
+      throw new AttachError(`Couldn't read ${file.name}: ${why}.`);
+    }
+    // (A document that is only pictures, such as scanned pages, leaves nothing but their marks.)
+    if (!/[\p{L}\p{N}]/u.test(doc.text.replace(/\[(picture|chart|diagram|embedded object) \d+[^\]]*\]/g, ""))) {
+      throw new AttachError(`${file.name} has no text Dialog can read${doc.counts.pictures ? ", only pictures" : ""}. Export it as a PDF and use that instead.`);
+    }
+    const data = `${docxHeader(doc)}\n\n${doc.text}`;
+    const attached = textFile(file.name, data, confirmLarge); // (asks first if it's very long)
+    const { comments, pictures, highlights } = doc.counts;
+    const notes = docxLosses(doc.counts);
+    if (highlights) notes.push(`${highlights} highlighted ${highlights === 1 ? "passage" : "passages"} marked, with ${highlights === 1 ? "its color" : "their colors"}`);
+    if (comments) notes.push(`${comments} margin ${comments === 1 ? "comment" : "comments"} included`);
+    if (notes.length) tell(`${file.name}: ${notes.join("; ")}.${pictures ? " If the pictures matter, export it as a PDF and attach that." : ""}`);
+    return { ...base, ...attached, mime: DOCX_TYPE, size: byteSize(data) };
   }
 
   if (OFFICE_EXTENSIONS.has(ext)) {
@@ -150,6 +202,6 @@ export async function readAttachment(file: File, confirmLarge: (message: string)
   }
 
   throw new AttachError(
-    `Dialog can attach text files, PDFs and images (PNG, JPEG, WebP, GIF), but not ${file.name}.`,
+    `Dialog can attach text files, PDFs, Word documents (.docx) and images (PNG, JPEG, WebP, GIF), but not ${file.name}.`,
   );
 }

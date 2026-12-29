@@ -67,11 +67,11 @@ export interface Attachment {
   id: string;
   name: string;
   kind: "text" | "image" | "pdf";
-  /** e.g. "text/markdown", "image/jpeg", "application/pdf". */
+  /** e.g. "text/markdown", "image/jpeg", "application/pdf"; a Word document keeps its own type, though its data is text. */
   mime: string;
   /** Size in bytes of what is sent (after any image downscaling). */
   size: number;
-  /** For text files: a rough token count (about 4 characters per token). */
+  /** For text files (and Word documents): a rough token count (about 4 characters per token). */
   tokens?: number;
   /**
    * The content: the text itself, or a data: URL for images and PDFs. Kept in its own

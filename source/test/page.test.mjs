@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { strToU8, zipSync } from "fflate";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { IDBFactory } from "fake-indexeddb";
 
@@ -601,12 +602,12 @@ test("About you, and attaching files by drag and drop", async () => {
   };
   const notes = new w.File(["# Orbits\nKepler was right."], "orbits.md", { type: "text/markdown" });
   const paper = new w.File(["%PDF-1.4 fake"], "paper.pdf", { type: "application/pdf" });
-  const word = new w.File(["PK..."], "draft.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
-  drop([notes, paper, word]);
+  const sheet = new w.File(["PK..."], "budget.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  drop([notes, paper, sheet]);
   await until(() => $$("#attach-tray .chip").length === 2, "two files waiting in the tray");
   assert.match($("#attach-tray").textContent, /orbits\.md \(text, 26 bytes, about 7 tokens\)/);
   assert.match($("#attach-tray").textContent, /paper\.pdf \(PDF, 13 bytes\)/);
-  assert.match($("#attach-status").textContent, /can't read \.docx files\. Export draft\.docx as a PDF/);
+  assert.match($("#attach-status").textContent, /can't read \.xlsx files\. Export budget\.xlsx as a PDF/);
 
   // Remove the PDF from the tray, then send the rest with a message.
   $$("#attach-tray .chip")[1].querySelector(".chip-x").click();
@@ -3297,6 +3298,112 @@ test("stage directions: changes show in the conversation in their own style, wit
   assert.match(page, /class="turn stage"/);
   assert.match(page, /Grok leaves the conversation\./);
   assert.match(squash(page), /<details class="line"><summary>\(Bill changes the house rules\.\)<\/summary>/);
+
+  await sleep(20);
+  assert.deepEqual(errors.map(String), [], "no script errors");
+});
+
+test("pasting files attaches them; a Word document is read as text; pasted text is left alone; Return waits for a file being read", async () => {
+  const { w, d, chatCalls, replies, blobs, errors } = makeHarness();
+  const $ = (sel) => d.querySelector(sel);
+  const $$ = (sel) => [...d.querySelectorAll(sel)];
+  const entries = () => $$("#transcript .entry");
+  const chips = () => $$("#attach-tray .chip").map((c) => c.firstElementChild.textContent);
+  const notBusy = () => $$(".seat .speak").every((b) => !b.disabled && !b.hidden);
+  await until(() => $$(".seat .seat-model-info .id").length === 2, "model list");
+
+  const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  const wordFile = (name, body, files = {}) => {
+    const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`;
+    const zip = zipSync({ "word/document.xml": strToU8(xml), ...files });
+    return new w.File([w.Uint8Array.from(zip)], name, { type: DOCX });
+  };
+  const p = (text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  /** Paste into `target`; returns the event, to see whether the page took it over. */
+  const paste = (target, files, text = {}) => {
+    const ev = new w.Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "clipboardData", { value: { files, getData: (type) => text[type] ?? "" } });
+    target.dispatchEvent(ev);
+    return ev;
+  };
+  const box = $("#composer-text");
+
+  // Ordinary text, and text copied from Word (which brings a picture of itself): left to the browser.
+  assert.equal(paste(box, [], { "text/plain": "hello" }).defaultPrevented, false);
+  const picture = new w.File(["png"], "image.png", { type: "image/png" });
+  assert.equal(paste(box, [picture], { "text/plain": "Some words", "text/html": "<p>Some words</p>" }).defaultPrevented, false);
+  await sleep(20);
+  assert.deepEqual(chips(), []);
+
+  // A PDF copied in the Finder (its name comes along as text, which must not be typed into the box).
+  const paper = new w.File(["%PDF-1.4 fake"], "paper.pdf", { type: "application/pdf" });
+  assert.equal(paste(box, [paper], { "text/plain": "paper.pdf" }).defaultPrevented, true);
+  await until(() => chips().length === 1, "the PDF in the tray");
+  assert.equal(chips()[0], "paper.pdf (PDF, 13 bytes)");
+  assert.equal($("#attach-status").hidden, true, "nothing to say about it");
+
+  // Pasting with nothing selected works too; in another field, or with a window open, it's none of ours.
+  const role = $(".seat details textarea");
+  assert.equal(paste(role, [paper]).defaultPrevented, false);
+  $("#btn-settings").click();
+  assert.equal(paste($("#set-about"), [paper]).defaultPrevented, false);
+  assert.equal(paste(d.body, [paper]).defaultPrevented, false);
+  $("#settings-dialog").removeAttribute("open"); // (this simulated browser can't close it)
+
+  // A Word document pasted over the page, then Return at once, while it is still being read.
+  const tracked = '<w:p><w:r><w:t>Orbits are </w:t></w:r><w:del><w:r><w:delText>circles</w:delText></w:r></w:del><w:ins><w:r><w:t>ellipses</w:t></w:r></w:ins></w:p>';
+  replies.push({ pieces: ["Kepler agrees."], cost: 0.01 });
+  assert.equal(paste(d.body, [wordFile("draft.docx", p("On Mars &amp; its path") + tracked)]).defaultPrevented, true);
+  box.value = "Please evaluate these, Claude";
+  box.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  assert.equal(entries().length, 0, "waits for the file");
+  await until(() => entries().length === 2 && notBusy(), "sent with both files, and answered");
+  const files = [...entries()[0].querySelectorAll(".file-name")].map((x) => x.textContent);
+  assert.equal(files[0], "paper.pdf (PDF, 13 bytes)");
+  assert.match(files[1], /^draft\.docx \(Word, as text, \d+ bytes, about \d+ tokens\)$/);
+  const parts = chatCalls[0].messages[1].content;
+  assert.deepEqual(parts.map((x) => x.type), ["text", "file", "text"]);
+  assert.equal(
+    parts[2].text,
+    '<file name="draft.docx">\n(A Word document, converted to text by Dialog: page layout, headers and footers left out; 2 tracked changes read as if accepted.)\n\n' +
+      "On Mars & its path\n\nOrbits are ellipses\n</file>",
+  );
+  assert.equal($("#attach-tray").hidden, true);
+  assert.equal($("#attach-status").hidden, true, "the note about it goes once it's sent");
+
+  // Highlighting: you are told it was marked, and so are the participants.
+  paste(box, [wordFile("marked.docx", '<w:p><w:r><w:rPr><w:highlight w:val="yellow"/></w:rPr><w:t>Doubtful.</w:t></w:r></w:p>')]);
+  await until(() => chips().length === 1, "the highlighted document");
+  assert.equal($("#attach-status .attach-note").textContent, "marked.docx: 1 highlighted passage marked, with its color.");
+  replies.push({ pieces: ["Noted."], cost: 0.01 });
+  $$(".seat .speak")[0].click();
+  await until(() => entries().length === 4 && notBusy(), "answered");
+  const sent = JSON.stringify(chatCalls.at(-1).messages).replaceAll('\\"', '"');
+  assert.ok(sent.includes('the author\'s highlighting shown as <mark color="…">…</mark>.)\\n\\n<mark color="yellow">Doubtful.</mark>'));
+
+  // What Dialog says about a document it accepted, and about ones it can't read.
+  paste(box, [wordFile("tracked.docx", tracked)]);
+  await until(() => chips().length === 1, "waiting in the tray");
+  assert.equal($("#attach-status .attach-note").textContent, "tracked.docx: 2 tracked changes read as if accepted.");
+  paste(box, [paper]);
+  await until(() => chips().length === 2, "a second file");
+  assert.equal($("#attach-status .attach-note").textContent, "tracked.docx: 2 tracked changes read as if accepted.", "stays as long as its file does");
+  $("#attach-tray .chip-x").click();
+  assert.equal($("#attach-status").hidden, true);
+  $("#attach-tray .chip-x").click();
+  const old = new w.File([w.Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0, 0])], "secret.docx", { type: DOCX });
+  const broken = new w.File(["PK..."], "broken.docx", { type: DOCX });
+  paste(box, [old, broken, wordFile("empty.docx", "<w:p/>")]);
+  await until(() => !$("#attach-status").hidden, "refusals");
+  assert.match($("#attach-status").textContent, /Couldn't read secret\.docx: it is either protected by a password or really an older Word file \(\.doc\)/);
+  assert.match($("#attach-status").textContent, /Couldn't read broken\.docx: the file seems to be damaged/);
+  assert.match($("#attach-status").textContent, /empty\.docx has no text Dialog can read\. Export it as a PDF/);
+  assert.deepEqual(chips(), []);
+
+  // The saved conversation holds the document's text.
+  $("#btn-save").click();
+  const saved = squash(await blobs.at(-1).text());
+  assert.match(saved, /<summary>draft\.docx \(Word, as text,[^<]*<\/summary><pre>\(A Word document[^<]*Orbits are ellipses<\/pre>/);
 
   await sleep(20);
   assert.deepEqual(errors.map(String), [], "no script errors");

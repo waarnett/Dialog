@@ -5,7 +5,7 @@
 
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
-import { readAttachment } from "./attachments";
+import { pastedFiles, readAttachment } from "./attachments";
 import { conversationFileName, conversationHtml, copiedHtml, copiedText, escapeHtml, type CopiedTurn, type ExportOptions } from "./export";
 import { makerOf, type Maker } from "./makers";
 import { MATH_CSS, mathExtension, mathHtml, mathSource } from "./math";
@@ -177,7 +177,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.39";
+const VERSION = "2.40.2";
 
 const els = {
   transcript: byId("transcript"),
@@ -1979,8 +1979,7 @@ function submitComposer(): void {
   else els.composerSend.click();
 }
 
-async function onComposerSubmit(ev: Event): Promise<void> {
-  ev.preventDefault();
+async function onComposerSubmit(): Promise<void> {
   const aside = typedAside();
   if (aside !== undefined) return addAside(aside);
   const to = els.composerTo.value;
@@ -2012,14 +2011,25 @@ async function onComposerSubmit(ev: Event): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Attaching files (drag and drop, or the Attach button)
+// Attaching files (paste, drag and drop, or the Attach button)
 
 /** Files waiting to go out with your next entry. */
 let pending: Attachment[] = [];
+/** Things worth knowing about waiting files (by id), such as what a Word document's text leaves out. */
+const pendingNotes = new Map<string, string>();
+/** Files still being read, if any: a message sent meanwhile waits for them. */
+let reading: Promise<void> | null = null;
+
+/** Do something that sends your message: at once, or as soon as files just added have been read. */
+function whenFilesRead(send: () => void): void {
+  if (reading) void reading.then(send);
+  else send();
+}
 
 function takePending(): Attachment[] | undefined {
   const files = pending;
   pending = [];
+  if (files.length) showAttachMessage(""); // an earlier refusal has served its purpose
   renderPending();
   return files.length ? files : undefined;
 }
@@ -2043,6 +2053,7 @@ function renderPending(): void {
             title: "Don't attach this file",
             onclick: () => {
               pending = pending.filter((p) => p !== a);
+              showAttachMessage("");
               renderPending();
             },
           },
@@ -2053,16 +2064,31 @@ function renderPending(): void {
   );
 }
 
-function showAttachMessage(message: string): void {
-  els.attachStatus.textContent = message;
-  els.attachStatus.hidden = !message;
+/** The lines above the input box: a problem with a file, and what's worth knowing about each file still waiting. */
+function showAttachMessage(problem: string): void {
+  const notes = pending.flatMap((a) => pendingNotes.get(a.id) ?? []);
+  els.attachStatus.replaceChildren(problem, ...notes.map((n) => h("span", { class: "attach-note" }, n)));
+  els.attachStatus.hidden = !problem && !notes.length;
 }
 
-async function addFiles(files: File[]): Promise<void> {
+function addFiles(files: File[]): Promise<void> {
+  if (!files.length) return Promise.resolve();
+  // One batch after another, so files keep the order they were added in.
+  const batch: Promise<void> = (reading ?? Promise.resolve()).then(() => readFiles(files)).finally(() => {
+    if (reading === batch) reading = null;
+  });
+  reading = batch;
+  return batch;
+}
+
+async function readFiles(files: File[]): Promise<void> {
   const problems: string[] = [];
   for (const file of files) {
     try {
-      pending.push(await readAttachment(file, (m) => confirm(m)));
+      let note = "";
+      const a = await readAttachment(file, (m) => confirm(m), (m) => (note = m));
+      if (note) pendingNotes.set(a.id, note);
+      pending.push(a);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg) problems.push(msg);
@@ -2071,6 +2097,21 @@ async function addFiles(files: File[]): Promise<void> {
   showAttachMessage(problems.join(" "));
   renderPending();
   els.composerText.focus();
+}
+
+/**
+ * Paste files (⌘V) anywhere on the page: attach them. Pasting text is left to the browser, and
+ * so is any paste into another field (a seat's name or role) or while a window is open.
+ */
+function wirePaste(): void {
+  document.addEventListener("paste", (ev) => {
+    const field = (ev.target as Element | null)?.closest?.("input, textarea, select");
+    if ((field && field !== els.composerText) || document.querySelector("dialog[open]")) return;
+    const files = pastedFiles(ev.clipboardData);
+    if (!files.length) return;
+    ev.preventDefault(); // or the file's name would be typed into the box
+    void addFiles(files);
+  });
 }
 
 /** Drag files over the conversation: show where to drop; drop: attach them. */
@@ -2253,7 +2294,7 @@ function seatCard(seat: Seat): HTMLElement {
 
   const roleSummary = h("summary", {}, seat.role.trim() ? "Role (set)" : "Role (none)");
 
-  const speakBtn = h("button", { class: "speak primary", type: "button", onclick: () => void speak(seat.id).then(followHandOffs) }, "Speak");
+  const speakBtn = h("button", { class: "speak primary", type: "button", onclick: () => whenFilesRead(() => void speak(seat.id).then(followHandOffs)) }, "Speak");
   const stopBtn = h("button", { class: "danger", type: "button", hidden: true, onclick: () => stopSeat(seat.id) }, "Stop");
   const copyBtn = h(
     "button",
@@ -3390,7 +3431,10 @@ function wire(): void {
     els.transcript.addEventListener(yours, () => (settlingUntil = 0), { passive: true });
   }
   document.addEventListener("copy", onCopy);
-  els.composer.addEventListener("submit", (ev) => void onComposerSubmit(ev));
+  els.composer.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    whenFilesRead(() => void onComposerSubmit());
+  });
   els.composerTo.addEventListener("change", updateComposerState);
   els.composerText.addEventListener("input", updateComposerState); // who Return would ask follows your typing
   els.composerText.placeholder = `Your contribution… (${NEWLINE_KEY} for a new line)`;
@@ -3405,7 +3449,7 @@ function wire(): void {
       return;
     }
     if (ev.metaKey || ev.ctrlKey) submitComposer(); // ⌘↩: just add
-    else void sendAndAsk(); // Return: add, and a participant replies
+    else whenFilesRead(() => void sendAndAsk()); // Return: add, and a participant replies
   });
 
   // Clicking the medallion or the name shows the version under the name, then a link to the
@@ -3485,6 +3529,7 @@ function wire(): void {
     void addFiles(files);
   });
   wireDrop();
+  wirePaste();
   els.setName.addEventListener("input", () => {
     settings.humanName = els.setName.value.trim() || defaultSettings().humanName;
     persistSoon();
