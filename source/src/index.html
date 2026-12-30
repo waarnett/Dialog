@@ -111,9 +111,10 @@
 
     <label>OpenRouter API key
       <span class="row">
-        <input id="set-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…">
+        <input id="set-key" type="password" aria-describedby="set-key-problem" autocomplete="off" spellcheck="false" placeholder="sk-or-…">
         <button id="set-key-show" type="button" class="subtle">Show</button>
       </span>
+      <span id="set-key-problem" class="key-problem" role="alert" hidden></span>
       <small>Stored only in this browser on this computer. Create one on OpenRouter's
         <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">Keys page</a> (the welcome
         screen and the README go through it step by step). Tip: give the key a credit limit there; it caps

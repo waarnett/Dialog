@@ -596,7 +596,11 @@ participant may offer one.
 
 ## Settings
 
-- **OpenRouter API key**, with **Show** to check what you pasted.
+- **OpenRouter API key**, with **Show** to check what you pasted. Dialog checks that it has the
+  form of an OpenRouter key (`sk-or-v1-`, then 64 digits and letters from a to f) and says in
+  red what is wrong if not; for instance, that you copied the bullets or dots OpenRouter shows
+  in place of the real characters. Such a key isn't saved (any earlier one stays), and Done
+  waits until you correct it or empty the box; Escape closes Settings anyway.
 - **LM Studio server** (optional): see Models on this computer, below.
 - **Your name**: what the participants call you (Grasshopper until you change it).
 - **About you**: a few sentences every participant starts with, after the house rules and
@@ -620,7 +624,8 @@ participant may offer one.
   a file private.
 - **Restore from a file…** reads such a file and asks before replacing your settings (and
   your key, if the file has it). The conversation isn't changed.
-- **Done**, Escape or a click outside closes Settings. Changes are kept as you type.
+- **Done**, Escape or a click outside closes Settings. Changes are kept as you type (except a
+  key in the wrong form, above).
 
 ## Models on this computer (LM Studio)
 

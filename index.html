@@ -1654,6 +1654,12 @@
         color: var(--muted);
       }
 
+      .settings .key-problem {
+        font-size: 0.85rem;
+        font-weight: 400;
+        color: var(--error);
+      }
+
       .settings .file-status.error {
         color: var(--error);
       }
@@ -2165,10 +2171,11 @@
 
         <label>OpenRouter API key
           <span class="row">
-            <input id="set-key" type="password" autocomplete="off" spellcheck="false"
-              placeholder="sk-or-…">
+            <input id="set-key" type="password" aria-describedby="set-key-problem"
+              autocomplete="off" spellcheck="false" placeholder="sk-or-…">
             <button id="set-key-show" type="button" class="subtle">Show</button>
           </span>
+          <span id="set-key-problem" class="key-problem" role="alert" hidden></span>
           <small>Stored only in this browser on this computer. Create one on OpenRouter's
             <a href="https://openrouter.ai/settings/keys" target="_blank"
               rel="noopener noreferrer">Keys page</a> (the welcome
@@ -7367,6 +7374,29 @@ ${doc.text}`;
           }
           return out.sort((a, b) => a.name.localeCompare(b.name));
         }
+        var KEY_PREFIX = "sk-or-v1-";
+        var KEY_DIGITS = 64;
+
+        function keyProblem(text) {
+          const key = text.trim();
+          if (!key) return "";
+          if (/[\u2022\u25cf\u00b7\u2219\u22c5\u26ab\u2b24\u2026*]|\.\./.test(key)) {
+            return "This is OpenRouter's disguised version of the key, with bullets or dots in place of the real characters. Copy the key with the copy icon beside it when OpenRouter first shows it. If that page is gone, create a new key.";
+          }
+          if (/\s/.test(key))
+          return "This has a space or line break in it; an OpenRouter key has none. Copy the key again, by itself.";
+          if (!key.startsWith(KEY_PREFIX))
+          return `This isn't an OpenRouter API key: those start with ${KEY_PREFIX}.`;
+          const digits = key.slice(KEY_PREFIX.length);
+          if (/[^0-9a-f]/.test(digits)) {
+            return `This has a character that can't be in an OpenRouter key: after ${KEY_PREFIX} come only the digits 0-9 and the small letters a-f.`;
+          }
+          if (digits.length !== KEY_DIGITS) {
+            const length = KEY_PREFIX.length + KEY_DIGITS;
+            return `This key is too ${digits.length < KEY_DIGITS ? "short" : "long"}: it has ${key.length} characters, and an OpenRouter key has ${length}. Copy the whole key again, just once.`;
+          }
+          return "";
+        }
         async function fetchKeyInfo(apiKey) {
           const res = await send(`${BASE}/key`, {
             headers: {
@@ -7451,7 +7481,7 @@ ${doc.text}`;
             if (c !== null && c !== void 0 && c !== false) el.append(c);
           return el;
         }
-        var VERSION = "2.40";
+        var VERSION = "2.41.1";
         var els = {
           transcript: byId("transcript"),
           sessionCost: byId("session-cost"),
@@ -7492,6 +7522,7 @@ ${doc.text}`;
           dialog: byId("settings-dialog"),
           setVersion: byId("set-version"),
           setKey: byId("set-key"),
+          setKeyProblem: byId("set-key-problem"),
           setKeyShow: byId("set-key-show"),
           setLocal: byId("set-local"),
           creditInfo: byId("credit-info"),
@@ -10149,12 +10180,21 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
 
         function fillSettingsForm() {
           els.setKey.value = settings.apiKey;
+          checkKeyField();
           els.setKey.type = "password";
           els.setKeyShow.textContent = "Show";
           els.setLocal.value = settings.localServer;
           els.setName.value = settings.humanName;
           els.setAbout.value = settings.aboutHuman;
           els.setRules.value = settings.houseRules;
+        }
+
+        function checkKeyField() {
+          const problem = keyProblem(els.setKey.value);
+          els.setKeyProblem.textContent = problem;
+          els.setKeyProblem.hidden = !problem;
+          els.setKey.setAttribute("aria-invalid", String(problem !== ""));
+          return !problem;
         }
 
         function showFileStatus(message, isError = false) {
@@ -10712,8 +10752,15 @@ Your participants, house rules, name and About you will be replaced with the one
             if (!hasKey()) openSettings();
           });
           els.setKey.addEventListener("input", () => {
+            if (!checkKeyField()) return;
             settings.apiKey = els.setKey.value.trim();
             persistSoon();
+          });
+          els.dialog.addEventListener("submit", (ev) => {
+            if (checkKeyField()) return;
+            ev.preventDefault();
+            els.setKey.focus();
+            els.setKey.select();
           });
           els.setVersion.textContent = `Version ${VERSION}`;
           els.setLocal.placeholder = LOCAL_EXAMPLE;

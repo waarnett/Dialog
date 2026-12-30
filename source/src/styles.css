@@ -765,6 +765,7 @@ dialog::backdrop { background: rgba(20, 20, 18, 0.4); }
 .settings-file .row { flex-wrap: wrap; }
 .settings label.check { flex-direction: row; align-items: center; gap: 0.4rem; font-weight: 400; }
 .settings .file-status { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.settings .key-problem { font-size: 0.85rem; font-weight: 400; color: var(--error); }
 .settings .file-status.error { color: var(--error); }
 
 /* ---- model picker ---- */

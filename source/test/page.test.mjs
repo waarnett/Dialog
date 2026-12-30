@@ -2607,6 +2607,35 @@ test("LM Studio: a dialog with only local models needs no OpenRouter key; the pi
   assert.deepEqual(errors.map(String), [], "no script errors");
 });
 
+test("Settings: a malformed API key is explained, isn't saved, and holds Done until corrected or emptied", async () => {
+  const { w, d, errors } = makeHarness();
+  const $ = (sel) => d.querySelector(sel);
+  const good = "sk-or-v1-" + "0123456789abcdef".repeat(4);
+  const enter = async (text) => {
+    $("#set-key").value = text;
+    $("#set-key").dispatchEvent(new w.Event("input"));
+    await sleep(450);
+    return JSON.parse(w.localStorage.getItem("dialog.settings.v1")).apiKey;
+  };
+  // Whether Done was let through.
+  const done = () => $("#settings-dialog form").dispatchEvent(new w.Event("submit", { bubbles: true, cancelable: true }));
+  $("#btn-settings").click();
+  assert.equal(await enter(good), good);
+  assert.equal($("#set-key-problem").hidden, true);
+
+  assert.equal(await enter("sk-or-v1-" + "•".repeat(64)), good, "the earlier key stays");
+  assert.equal($("#set-key-problem").hidden, false);
+  assert.match($("#set-key-problem").textContent, /disguised version/);
+  assert.equal($("#set-key").getAttribute("aria-invalid"), "true");
+  assert.equal(done(), false, "Done waits");
+  assert.equal(d.activeElement, $("#set-key"));
+
+  assert.equal(await enter(""), "", "emptying the box removes the key");
+  assert.equal($("#set-key-problem").hidden, true);
+  assert.equal(done(), true);
+  assert.deepEqual(errors, []);
+});
+
 test("LM Studio: clicking into the empty Settings box fills in the usual address; tabbing through or one typed in is left alone", async () => {
   const page = new JSDOM(html, {
     runScripts: "dangerously",

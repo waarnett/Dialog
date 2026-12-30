@@ -1,6 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { citationsFrom, errorDetails, fetchGeneration, fetchModels, interpretPayload, requestBody, SSEParser, streamChat, thinkingFrom, OpenRouterError } from "../src/openrouter";
+import { citationsFrom, errorDetails, fetchGeneration, fetchModels, interpretPayload, keyProblem, requestBody, SSEParser, streamChat, thinkingFrom, OpenRouterError } from "../src/openrouter";
+
+test("an API key's form: OpenRouter's bullets and other mistakes are told apart", () => {
+  const good = "sk-or-v1-" + "0123456789abcdef".repeat(4);
+  assert.equal(keyProblem(good), "");
+  assert.equal(keyProblem(`  ${good}\n`), "", "spaces around it don't matter");
+  assert.equal(keyProblem(""), "", "no key is not a malformed key");
+  for (const masked of ["•".repeat(73), "sk-or-v1-" + "•".repeat(64), "●●●●", "sk-or-v1-0ab...9cd", "sk-or-v1-0ab…9cd", "sk-or-v1-****"]) {
+    assert.match(keyProblem(masked), /disguised version/, masked);
+  }
+  assert.match(keyProblem(good.slice(0, 40) + " " + good.slice(40)), /space or line break/);
+  assert.match(keyProblem("sk-proj-abc"), /start with sk-or-v1-/);
+  assert.match(keyProblem(good.slice(0, -1) + "g"), /can't be in an OpenRouter key/);
+  assert.match(keyProblem(good.slice(0, -1)), /too short: it has 72 characters, and an OpenRouter key has 73/);
+  assert.match(keyProblem(good + good.slice(9)), /too long/);
+});
 
 test("SSE parser handles split lines, comments, CRLF and [DONE]", () => {
   const p = new SSEParser();

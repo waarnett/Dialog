@@ -508,6 +508,37 @@ export interface KeyInfo {
   limitReset: string | null;
 }
 
+const KEY_PREFIX = "sk-or-v1-";
+const KEY_DIGITS = 64;
+
+/**
+ * What is wrong with the form of an OpenRouter API key, or "" if nothing is (or there is no key).
+ * A key is sk-or-v1- and 64 digits, each 0-9 or a-f (OpenRouter's guide, "Secret formats").
+ * Only its form: whether OpenRouter accepts it is another matter.
+ */
+export function keyProblem(text: string): string {
+  const key = text.trim();
+  if (!key) return "";
+  // OpenRouter shows a key with most of it hidden: by bullets, or shortened with dots.
+  if (/[\u2022\u25cf\u00b7\u2219\u22c5\u26ab\u2b24\u2026*]|\.\./.test(key)) {
+    return (
+      "This is OpenRouter's disguised version of the key, with bullets or dots in place of the real characters. " +
+      "Copy the key with the copy icon beside it when OpenRouter first shows it. If that page is gone, create a new key."
+    );
+  }
+  if (/\s/.test(key)) return "This has a space or line break in it; an OpenRouter key has none. Copy the key again, by itself.";
+  if (!key.startsWith(KEY_PREFIX)) return `This isn't an OpenRouter API key: those start with ${KEY_PREFIX}.`;
+  const digits = key.slice(KEY_PREFIX.length);
+  if (/[^0-9a-f]/.test(digits)) {
+    return `This has a character that can't be in an OpenRouter key: after ${KEY_PREFIX} come only the digits 0-9 and the small letters a-f.`;
+  }
+  if (digits.length !== KEY_DIGITS) {
+    const length = KEY_PREFIX.length + KEY_DIGITS;
+    return `This key is too ${digits.length < KEY_DIGITS ? "short" : "long"}: it has ${key.length} characters, and an OpenRouter key has ${length}. Copy the whole key again, just once.`;
+  }
+  return "";
+}
+
 /** Spending and limit for the key itself (an ordinary key can see this much, no more). */
 export async function fetchKeyInfo(apiKey: string): Promise<KeyInfo> {
   const res = await send(`${BASE}/key`, { headers: { Authorization: `Bearer ${apiKey}` } });

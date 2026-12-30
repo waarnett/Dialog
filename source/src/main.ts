@@ -82,7 +82,7 @@ import {
   wakesLine,
 } from "./engine";
 import { fetchLocalModels, isLocalModel, LOCAL_EXAMPLE } from "./lmstudio";
-import { fetchGeneration, fetchKeyInfo, fetchModels, OpenRouterError, streamChat, type KeyInfo, type ModelInfo } from "./openrouter";
+import { fetchGeneration, fetchKeyInfo, keyProblem, fetchModels, OpenRouterError, streamChat, type KeyInfo, type ModelInfo } from "./openrouter";
 import * as store from "./storage";
 import type { Addressee, Attachment, Entry, MadeFile, MadeKind, Seat } from "./types";
 
@@ -177,7 +177,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.40";
+const VERSION = "2.41.1";
 
 const els = {
   transcript: byId("transcript"),
@@ -219,6 +219,7 @@ const els = {
   dialog: byId<HTMLDialogElement>("settings-dialog"),
   setVersion: byId("set-version"),
   setKey:byId<HTMLInputElement>("set-key"),
+  setKeyProblem: byId<HTMLElement>("set-key-problem"),
   setKeyShow: byId<HTMLButtonElement>("set-key-show"),
   setLocal: byId<HTMLInputElement>("set-local"),
   creditInfo: byId("credit-info"),
@@ -2913,12 +2914,22 @@ function openSettings(): void {
 /** Put the current settings into the Settings window's fields. */
 function fillSettingsForm(): void {
   els.setKey.value = settings.apiKey;
+  checkKeyField();
   els.setKey.type = "password";
   els.setKeyShow.textContent = "Show";
   els.setLocal.value = settings.localServer;
   els.setName.value = settings.humanName;
   els.setAbout.value = settings.aboutHuman;
   els.setRules.value = settings.houseRules;
+}
+
+/** Say under the key's box what is wrong with the form of the key in it, if anything; true if it's fine (or empty). */
+function checkKeyField(): boolean {
+  const problem = keyProblem(els.setKey.value);
+  els.setKeyProblem.textContent = problem;
+  els.setKeyProblem.hidden = !problem;
+  els.setKey.setAttribute("aria-invalid", String(problem !== ""));
+  return !problem;
 }
 
 function showFileStatus(message: string, isError = false): void {
@@ -3494,8 +3505,16 @@ function wire(): void {
   });
 
   els.setKey.addEventListener("input", () => {
+    if (!checkKeyField()) return; // not saved: any key saved before stays
     settings.apiKey = els.setKey.value.trim();
     persistSoon();
+  });
+  // Done (or Return in a field) keeps Settings open while the key is malformed; Escape still closes it.
+  els.dialog.addEventListener("submit", (ev) => {
+    if (checkKeyField()) return;
+    ev.preventDefault();
+    els.setKey.focus();
+    els.setKey.select();
   });
   els.setVersion.textContent = `Version ${VERSION}`;
   els.setLocal.placeholder = LOCAL_EXAMPLE;
