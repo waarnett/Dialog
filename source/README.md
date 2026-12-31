@@ -483,12 +483,15 @@ whole document, copy the file itself.
   text free. Models in LM Studio get no PDFs: attach the text instead. Comments added to a
   PDF as pop-up notes may not reach any participant, and highlighting may reach only those
   whose model sees the pages.
-- **Word documents** (`.docx`) are read on your computer and go to every model as text: see
-  below.
-- **Pages, Excel, older Word (`.doc`)** and similar files can't be read; export them as PDF.
+- **Word and Pages documents** (`.docx`, `.pages`) are read on your computer and go to every
+  model as text: see below.
+- **Excel, Numbers, Keynote, older Word (`.doc`)** and similar files can't be read; export them
+  as PDF.
 - **Cost:** an attached file is re-read by every participant every time it speaks. Text files
-  and Word documents show their size in tokens, and Dialog asks before attaching one over
-  50,000 tokens.
+  and Word and Pages documents show about how many tokens they are, as a range, since models
+  count the same text differently: the newest Claude models are near its upper end. Dialog asks
+  before attaching one that may be over 50,000 tokens. The exact count is in each reply's cost
+  table, as "Reading", with the conversation and Dialog's instructions included.
 - Browsers give a page only a few megabytes of storage, so a very large file may be marked
   "not saved": it lasts until the page closes. Removing its turn frees the space.
 
@@ -509,6 +512,26 @@ whole document, copy the file itself.
   old equations, hidden text, tracked changes, highlighting or comments. The participants are
   told at the head of the text what was left out.
 - A document protected by a password can't be read; save an unprotected copy.
+
+### Pages documents
+
+Pages documents work as Word documents do, with these differences:
+
+- **Size:** a document may be very large with pictures, since only its text is read. A long
+  document still costs every participant its full length in tokens each time it speaks.
+- **Headings** are the paragraphs in Pages' Title and Heading styles. Text only made large or
+  bold is not taken for a heading.
+- **Line spacing:** lines stay as close together, or as far apart, as you set them.
+- **Pictures** are left out, but their places are marked, with their titles, captions and
+  descriptions ("[picture 4: Fig. 1]"), so you can still refer to them.
+- **Tables** are included with their results, not their formulas. Merged cells show their text
+  in the first cell.
+- **Text boxes and tables placed on a page,** rather than in the text, come after the text.
+- **If something can't be read,** such as a table stored in a way Dialog doesn't know, its place
+  is marked and Dialog tells you. Apple doesn't publish how Pages stores its documents, so a new
+  version of Pages may change it; exporting the document as a PDF or for Word then still works.
+- Documents last saved by a version of Pages from before 2013 can't be read; open and save them
+  in Pages first.
 
 ### Files the participants make
 

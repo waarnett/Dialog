@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { defaultSettings, formatTime, turnStamp } from "../src/engine";
-import { readAttachment } from "../src/attachments";
+import { estimateTokens, readAttachment } from "../src/attachments";
 import { withConversationData } from "../src/storage";
 import type { Entry } from "../src/types";
 
@@ -33,7 +33,7 @@ test("a conversation saved with Save All goes in as its turns in plain text", as
   assert.equal(a.mime, "text/plain");
   assert.equal(a.data, transcript);
   assert.equal(a.size, new TextEncoder().encode(transcript).length);
-  assert.equal(a.tokens, Math.round(transcript.length / 4));
+  assert.equal(a.tokens, estimateTokens(transcript));
 });
 
 test("Save Selected: just the turns chosen", async () => {
@@ -55,4 +55,20 @@ test("any other web page is attached as it is, or refused when too large", async
   assert.equal(a.data, page);
   assert.equal(a.mime, "text/html");
   await assert.rejects(readAttachment(file("x".repeat(3 * 1024 * 1024), "huge.html"), never), /huge\.html is too large/);
+});
+
+test("tokens are estimated by what a text is made of; a file that may be over 50,000 is asked about", async () => {
+  // Exact counts by Gemma 4's vocabulary.
+  const near = (text: string, real: number) => assert.ok(Math.abs(estimateTokens(text) / real - 1) < 0.2, `${estimateTokens(text)} for ${real}`);
+  near("The orbit of every planet is an ellipse with the Sun at one of its two foci. Kepler found this by working through years of careful observations made by others.", 32);
+  const numbers = "Mars,686.98,1.5237,24.077\nJupiter,4332.59,5.2029,13.07\nSaturn,10759.22,9.5367,9.69\n";
+  near(numbers, 70);
+  near("See https://en.wikipedia.org/wiki/Kepler%27s_laws_of_planetary_motion#History for more.", 30);
+
+  const words = "word ".repeat(35_000); // 35,000 tokens for some models, over 50,000 for others
+  let asked = "";
+  const a = await readAttachment(file(words, "long.txt", "text/plain"), (m) => ((asked = m), true));
+  assert.equal(a.tokens, 35_000);
+  assert.match(asked, /^long\.txt is about 35,000–53,000 tokens, depending on the model\. Every participant/);
+  await readAttachment(file("word ".repeat(30_000), "shorter.txt", "text/plain"), never);
 });

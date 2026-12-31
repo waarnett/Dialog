@@ -70,7 +70,7 @@ test("whole conversation: participants, private marks, files, sources, costs; fa
   assert.ok(html.includes('<span class="model">anthropic/claude-sonnet-5.5</span>'), "model noted where it differs");
   assert.equal(html.split('class="model"').length - 1, 1);
   // Files
-  assert.ok(html.includes("<details class=\"file\"><summary>notes.md (text, 20 bytes, about 5 tokens)</summary><pre>&lt;script&gt;x&lt;/script&gt; Time is a river.</pre></details>"));
+  assert.ok(html.includes("<details class=\"file\"><summary>notes.md (text, 20 bytes, about 5–8 tokens)</summary><pre>&lt;script&gt;x&lt;/script&gt; Time is a river.</pre></details>"));
   assert.ok(html.includes('<img src="data:image/png;base64,AAAA" alt="orbit.png">'));
   assert.ok(html.includes('<p class="file">paper.pdf (PDF, 900 bytes)</p>'));
   assert.ok(!html.includes("JVBERi0="), "PDF contents not embedded");

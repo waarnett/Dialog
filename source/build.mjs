@@ -22,8 +22,8 @@ import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 // script to use. The markers tell the pretty-printer to leave it as it is.
 const librariesBuild = await build({
   stdin: {
-    contents: `import temml from "temml"; import { Marked } from "marked"; import DOMPurify from "dompurify"; import beautify from "js-beautify"; import { strFromU8, unzipSync } from "fflate";
-globalThis.dialogLibraries = { temml, Marked, DOMPurify, beautify, strFromU8, unzipSync };`,
+    contents: `import temml from "temml"; import { Marked } from "marked"; import DOMPurify from "dompurify"; import beautify from "js-beautify"; import { inflateSync, strFromU8, unzipSync } from "fflate";
+globalThis.dialogLibraries = { temml, Marked, DOMPurify, beautify, inflateSync, strFromU8, unzipSync };`,
     resolveDir: ".",
   },
   bundle: true,
@@ -41,7 +41,7 @@ const FROM_LIBRARIES = {
   marked: "export const Marked = dialogLibraries.Marked;",
   dompurify: "export default dialogLibraries.DOMPurify;",
   "js-beautify": "export default dialogLibraries.beautify;",
-  fflate: "export const { strFromU8, unzipSync } = dialogLibraries;",
+  fflate: "export const { inflateSync, strFromU8, unzipSync } = dialogLibraries;",
 };
 const librariesFromPage = {
   name: "libraries-from-page",

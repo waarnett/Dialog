@@ -605,7 +605,7 @@ test("About you, and attaching files by drag and drop", async () => {
   const sheet = new w.File(["PK..."], "budget.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   drop([notes, paper, sheet]);
   await until(() => $$("#attach-tray .chip").length === 2, "two files waiting in the tray");
-  assert.match($("#attach-tray").textContent, /orbits\.md \(text, 26 bytes, about 7 tokens\)/);
+  assert.match($("#attach-tray").textContent, /orbits\.md \(text, 26 bytes, about 6–9 tokens\)/);
   assert.match($("#attach-tray").textContent, /paper\.pdf \(PDF, 13 bytes\)/);
   assert.match($("#attach-status").textContent, /can't read \.xlsx files\. Export budget\.xlsx as a PDF/);
 
@@ -669,7 +669,7 @@ test("About you, and attaching files by drag and drop", async () => {
   const exported = squash(await blobs[0].text());
   assert.ok(exported.includes("<blockquote><p>Retired engineer; fond of astronomy.</p>"));
   assert.ok(exported.includes("thinking: high (default)"));
-  assert.ok(exported.includes("<summary>orbits.md (text, 26 bytes, about 7 tokens)</summary><pre># Orbits Kepler was right.</pre>"));
+  assert.ok(exported.includes("<summary>orbits.md (text, 26 bytes, about 6–9 tokens)</summary><pre># Orbits Kepler was right.</pre>"));
   assert.ok(exported.includes('<p class="file">paper.pdf (PDF, 13 bytes)</p>'));
 
   // A failed reply shows the host's details and stays; Speak tries again after it.
@@ -3389,7 +3389,7 @@ test("pasting files attaches them; a Word document is read as text; pasted text 
   await until(() => entries().length === 2 && notBusy(), "sent with both files, and answered");
   const files = [...entries()[0].querySelectorAll(".file-name")].map((x) => x.textContent);
   assert.equal(files[0], "paper.pdf (PDF, 13 bytes)");
-  assert.match(files[1], /^draft\.docx \(Word, as text, \d+ bytes, about \d+ tokens\)$/);
+  assert.match(files[1], /^draft\.docx \(Word, as text, \d+ bytes, about \d+–\d+ tokens\)$/);
   const parts = chatCalls[0].messages[1].content;
   assert.deepEqual(parts.map((x) => x.type), ["text", "file", "text"]);
   assert.equal(
@@ -3399,6 +3399,18 @@ test("pasting files attaches them; a Word document is read as text; pasted text 
   );
   assert.equal($("#attach-tray").hidden, true);
   assert.equal($("#attach-status").hidden, true, "the note about it goes once it's sent");
+
+  // A Pages document, compressed (as Pages itself never does): one object for the document, one for its text.
+  const object = (id, type, body) => [9, 8, id, 18, 5, 8, ...type, 24, body.length, ...body];
+  const said = strToU8("Tides follow the Moon");
+  const index = [...object(1, [0x90, 0x4e], [34, 2, 8, 2]), ...object(2, [0xd1, 0x0f], [26, said.length, ...said])];
+  const block = [index.length, 60 << 2, index.length - 1, ...index];
+  const pagesZip = zipSync({ "Index/Document.iwa": Uint8Array.from([0, block.length, 0, 0, ...block]) });
+  paste(box, [new w.File([w.Uint8Array.from(pagesZip)], "tides.pages", { type: "application/vnd.apple.pages" })]);
+  await until(() => chips().length === 1, "the Pages document");
+  assert.match(chips()[0], /^tides\.pages \(Pages, as text, \d+ bytes, about \d+–\d+ tokens\)$/);
+  $("#attach-tray .chip button").click();
+  await until(() => chips().length === 0, "taken out again");
 
   // Highlighting: you are told it was marked, and so are the participants.
   paste(box, [wordFile("marked.docx", '<w:p><w:r><w:rPr><w:highlight w:val="yellow"/></w:rPr><w:t>Doubtful.</w:t></w:r></w:p>')]);

@@ -5,15 +5,17 @@
 //   images (PNG, JPEG, WebP, GIF)                      -> sent as images; large ones scaled down
 //   PDFs                                               -> sent as files
 //   Word documents (.docx)                             -> read here (docx.ts) and sent as text
+//   Pages documents (.pages)                          -> read here (pages.ts) and sent as text
 // Anything else is refused with a suggestion.
 
 import { DocxError, docxLosses, readDocx, type DocxText } from "./docx";
-import { byteSize, DOCX_TYPE, formatBytes, newId } from "./engine";
+import { byteSize, DOCX_TYPE, formatBytes, newId, PAGES_TYPE, tokenRange, TOKENS_AT_MOST } from "./engine";
 import { savedConversationText } from "./export";
+import { OBJECT_MARKS, PagesError, pagesLosses, readPages, type PagesText } from "./pages";
 import { savedConversationData } from "./storage";
 import type { Attachment } from "./types";
 
-/** Above this many tokens, ask before attaching a text file. */
+/** Above this many tokens, for the models that count the most, ask before attaching a text file. */
 export const LARGE_TEXT_TOKENS = 50_000;
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
@@ -30,14 +32,32 @@ const TEXT_EXTENSIONS = new Set(
   ("txt md markdown text csv tsv json jsonl xml yaml yml toml ini cfg conf log html htm css js mjs ts tsx jsx " +
     "py swift c h cpp hpp m mm java kt go rs rb php pl sh zsh bash sql r tex bib rtf srt vtt").split(" "),
 );
-const OFFICE_EXTENSIONS = new Set("doc pages odt xls xlsx numbers ods ppt pptx key odp".split(" "));
+const OFFICE_EXTENSIONS = new Set("doc odt xls xlsx numbers ods ppt pptx key odp".split(" "));
 
 export class AttachError extends Error {}
 
 const extOf = (name: string) => (/\.([^.]+)$/.exec(name)?.[1] ?? "").toLowerCase();
 
+/**
+ * Roughly how many tokens a text is for a model that counts few (see tokenRange for the others).
+ * Four characters to a token holds for plain prose, but web addresses, digits and signs take many
+ * more. The weights were fitted to exact counts by Gemma 4's vocabulary, of prose, code, tables
+ * and Pages documents: most come out within 15%.
+ */
 export function estimateTokens(text: string): number {
-  return Math.max(1, Math.round(text.length / 4));
+  let web = 0;
+  let rest = text.replace(/https?:\/\/[^\s)>\]"]+/g, (url) => {
+    web += url.length;
+    return " ";
+  });
+  const count = (what: RegExp) => rest.match(what)?.length ?? 0;
+  const gaps = count(/\n+|\t+| {2,}/g);
+  const eastAsian = count(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g); // (written without spaces)
+  if (eastAsian) rest = rest.replace(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g, " ");
+  const words = rest.match(/\p{L}+/gu) ?? [];
+  const longer = words.reduce((n, w) => n + Math.max(0, w.length - 6), 0);
+  const tokens = words.length + 0.27 * longer + 1.1 * count(/\p{N}/gu) + 0.6 * count(/[^\p{L}\p{N}\s]/gu) + 1.2 * gaps + 0.42 * web + 0.7 * eastAsian;
+  return Math.max(1, Math.round(tokens));
 }
 
 function readAs<T extends string | ArrayBuffer>(file: Blob, how: "text" | "dataURL" | "buffer"): Promise<T> {
@@ -97,9 +117,9 @@ async function prepareImage(file: File): Promise<{ data: string; mime: string; s
 function textFile(name: string, text: string, confirmLarge: (message: string) => boolean): { name: string; kind: "text"; tokens: number; data: string } {
   const tokens = estimateTokens(text);
   if (
-    tokens > LARGE_TEXT_TOKENS &&
+    tokens * TOKENS_AT_MOST > LARGE_TEXT_TOKENS &&
     !confirmLarge(
-      `${name} is about ${tokens.toLocaleString("en-US")} tokens. Every participant re-reads attached files ` +
+      `${name} is about ${tokenRange(tokens)} tokens, depending on the model. Every participant re-reads attached files ` +
         `each time it speaks, so a file this size adds noticeably to the cost of every turn. Attach it anyway?`,
     )
   ) {
@@ -120,11 +140,39 @@ export function pastedFiles(data: Pick<DataTransfer, "files" | "getData"> | null
   return copiedText && files.every((f) => f.type.startsWith("image/")) ? [] : files;
 }
 
-/** What the models are told at the head of a Word document's text, so they don't take what's missing for the author's omission. */
-function docxHeader(doc: DocxText): string {
-  const notes = ["page layout, headers and footers left out", ...docxLosses(doc.counts)];
-  if (doc.counts.highlights) notes.push('the author\'s highlighting shown as <mark color="…">…</mark>');
-  return `(A Word document, converted to text by Dialog: ${notes.join("; ")}.)`;
+/** Why a Word or Pages document couldn't be read: in the reader's own words (`Known`), or in general. */
+function unreadable(name: string, err: unknown, Known: typeof DocxError | typeof PagesError): AttachError {
+  const why = err instanceof Known ? err.message : "something in it is not as Dialog expects. Export it as a PDF and use that instead";
+  return new AttachError(`Couldn't read ${name}: ${why}.`);
+}
+
+/**
+ * The parts of an attachment made from a Word or Pages document's text. At its head the models
+ * are told what is missing, so they don't take it for the author's omission; you are told too.
+ */
+function documentFile(
+  name: string,
+  app: "Word" | "Pages",
+  text: string,
+  counts: { pictures: number; highlights: number; comments: number },
+  losses: string[],
+  confirmLarge: (message: string) => boolean,
+  tell: (message: string) => void,
+): ReturnType<typeof textFile> & { size: number } {
+  const { comments, pictures, highlights } = counts;
+  // (A document that is only pictures, such as scanned pages, leaves nothing but their marks.)
+  if (!/[\p{L}\p{N}]/u.test(text.replace(/\[diagram \d+[^\]]*\]/g, "").replace(OBJECT_MARKS, ""))) {
+    throw new AttachError(`${name} has no text Dialog can read${pictures ? ", only pictures" : ""}. Export it as a PDF and use that instead.`);
+  }
+  const told = ["page layout, headers and footers left out", ...losses];
+  if (highlights) told.push('the author\'s highlighting shown as <mark color="…">…</mark>');
+  const data = `(A ${app} document, converted to text by Dialog: ${told.join("; ")}.)\n\n${text}`;
+  const attached = textFile(name, data, confirmLarge); // (asks first if it's very long)
+  const notes = [...losses];
+  if (highlights) notes.push(`${highlights} highlighted ${highlights === 1 ? "passage" : "passages"} marked, with ${highlights === 1 ? "its color" : "their colors"}`);
+  if (comments) notes.push(`${comments} margin ${comments === 1 ? "comment" : "comments"} included`);
+  if (notes.length) tell(`${name}: ${notes.join("; ")}.${pictures ? " If the pictures matter, export it as a PDF and attach that." : ""}`);
+  return { ...attached, size: byteSize(data) };
 }
 
 /**
@@ -162,21 +210,23 @@ export async function readAttachment(
     try {
       doc = readDocx(bytes);
     } catch (err) {
-      const why = err instanceof DocxError ? err.message : "something in it is not as Dialog expects. Export it as a PDF and use that instead";
-      throw new AttachError(`Couldn't read ${file.name}: ${why}.`);
+      throw unreadable(file.name, err, DocxError);
     }
-    // (A document that is only pictures, such as scanned pages, leaves nothing but their marks.)
-    if (!/[\p{L}\p{N}]/u.test(doc.text.replace(/\[(picture|chart|diagram|embedded object) \d+[^\]]*\]/g, ""))) {
-      throw new AttachError(`${file.name} has no text Dialog can read${doc.counts.pictures ? ", only pictures" : ""}. Export it as a PDF and use that instead.`);
+    const attached = documentFile(file.name, "Word", doc.text, doc.counts, docxLosses(doc.counts), confirmLarge, tell);
+    return { ...base, ...attached, mime: DOCX_TYPE };
+  }
+
+  if (file.type === PAGES_TYPE || ext === "pages") {
+    let doc: PagesText;
+    try {
+      // (Only the parts with text are read: the pictures may take hundreds of megabytes.)
+      doc = await readPages(file.size, async (start, end) => new Uint8Array(await readAs<ArrayBuffer>(file.slice(start, end), "buffer")));
+    } catch (err) {
+      if (err instanceof AttachError) throw new AttachError(`Couldn't read ${file.name}. Export it as a PDF and use that instead.`);
+      throw unreadable(file.name, err, PagesError);
     }
-    const data = `${docxHeader(doc)}\n\n${doc.text}`;
-    const attached = textFile(file.name, data, confirmLarge); // (asks first if it's very long)
-    const { comments, pictures, highlights } = doc.counts;
-    const notes = docxLosses(doc.counts);
-    if (highlights) notes.push(`${highlights} highlighted ${highlights === 1 ? "passage" : "passages"} marked, with ${highlights === 1 ? "its color" : "their colors"}`);
-    if (comments) notes.push(`${comments} margin ${comments === 1 ? "comment" : "comments"} included`);
-    if (notes.length) tell(`${file.name}: ${notes.join("; ")}.${pictures ? " If the pictures matter, export it as a PDF and attach that." : ""}`);
-    return { ...base, ...attached, mime: DOCX_TYPE, size: byteSize(data) };
+    const attached = documentFile(file.name, "Pages", doc.text, doc.counts, pagesLosses(doc.counts), confirmLarge, tell);
+    return { ...base, ...attached, mime: PAGES_TYPE };
   }
 
   if (OFFICE_EXTENSIONS.has(ext)) {
@@ -202,6 +252,6 @@ export async function readAttachment(
   }
 
   throw new AttachError(
-    `Dialog can attach text files, PDFs, Word documents (.docx) and images (PNG, JPEG, WebP, GIF), but not ${file.name}.`,
+    `Dialog can attach text files, PDFs, Word documents (.docx), Pages documents (.pages) and images (PNG, JPEG, WebP, GIF), but not ${file.name}.`,
   );
 }

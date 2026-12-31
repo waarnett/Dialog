@@ -345,7 +345,8 @@ test("describeAttachment and formatBytes", () => {
   assert.equal(formatBytes(12 * 1024), "12 KB");
   assert.equal(formatBytes(1.4 * 1024 * 1024), "1.4 MB");
   assert.equal(describeAttachment(pdf), "paper.pdf (PDF, 900 bytes)");
-  assert.equal(describeAttachment({ ...textFile, tokens: 3000 }), "notes.md (text, 20 bytes, about 3,000 tokens)");
+  assert.equal(describeAttachment({ ...textFile, tokens: 3000 }), "notes.md (text, 20 bytes, about 3,000–4,500 tokens)");
+  assert.equal(describeAttachment({ ...textFile, tokens: 75_365 }), "notes.md (text, 20 bytes, about 75,000–110,000 tokens)");
 });
 
 test("tokens per second: overall, and visible text once it starts", () => {

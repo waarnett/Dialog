@@ -258,11 +258,27 @@ export function formatBytes(n: number): string {
 /** The type of a Word document, whose attachment holds its text. */
 export const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-/** "notes.md (text, 12 KB, about 3,000 tokens)"; "draft.docx (Word, as text, 9 KB, …)". */
+/** The type of an Apple Pages document, whose attachment holds its text. */
+export const PAGES_TYPE = "application/vnd.apple.pages";
+
+/**
+ * Models count the same text differently. An attachment's `tokens` is for those that count few;
+ * the newest Claude models count up to about this many times as many.
+ */
+export const TOKENS_AT_MOST = 1.5;
+
+/** An attachment's tokens, from the fewest to the most a model may count: "3,000–4,500". */
+export function tokenRange(tokens: number): string {
+  const rounded = (n: number) => Number(Math.round(n).toPrecision(2)).toLocaleString("en-US");
+  const [least, most] = [rounded(tokens), rounded(tokens * TOKENS_AT_MOST)];
+  return least === most ? least : `${least}–${most}`;
+}
+
+/** "notes.md (text, 12 KB, about 3,000–4,500 tokens)"; "draft.docx (Word, as text, 9 KB, …)". */
 export function describeAttachment(a: Attachment): string {
-  const kind = a.kind === "pdf" ? "PDF" : a.mime === DOCX_TYPE ? "Word, as text" : a.kind;
+  const kind = a.kind === "pdf" ? "PDF" : a.mime === DOCX_TYPE ? "Word, as text" : a.mime === PAGES_TYPE ? "Pages, as text" : a.kind;
   const bits = [kind, formatBytes(a.size)];
-  if (a.tokens) bits.push(`about ${a.tokens.toLocaleString("en-US")} tokens`);
+  if (a.tokens) bits.push(`about ${tokenRange(a.tokens)} tokens`);
   return `${a.name} (${bits.join(", ")})`;
 }
 

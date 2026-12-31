@@ -326,7 +326,7 @@ export function mathToLatex(el: Element | undefined): string {
 // The document
 
 /** A stretch of text in one kind of type. `fixed` text (a link, an equation) is left as it is. */
-interface Piece {
+export interface Piece {
   text: string;
   bold?: boolean;
   italic?: boolean;
@@ -350,7 +350,7 @@ interface Part {
 }
 
 /** Pieces joined into Markdown, neighbors of the same type first merged ("**a****b**" would show the stars). */
-function piecesToText(pieces: Piece[], plain = false): string {
+export function piecesToText(pieces: Piece[], plain = false): string {
   const merged: Piece[] = [];
   for (const p of pieces) {
     if (!p.text) continue;
@@ -788,7 +788,7 @@ export function readDocx(bytes: Uint8Array): DocxText {
   return { text, counts: reader.counts };
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /** What the text leaves out or changes, in phrases: for you when you attach it, and for the models. */
 export function docxLosses(c: DocxCounts): string[] {

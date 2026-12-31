@@ -177,7 +177,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.41";
+const VERSION = "2.42.2";
 
 const els = {
   transcript: byId("transcript"),
@@ -2016,7 +2016,7 @@ async function onComposerSubmit(): Promise<void> {
 
 /** Files waiting to go out with your next entry. */
 let pending: Attachment[] = [];
-/** Things worth knowing about waiting files (by id), such as what a Word document's text leaves out. */
+/** Things worth knowing about waiting files (by id), such as what a Word or Pages document's text leaves out. */
 const pendingNotes = new Map<string, string>();
 /** Files still being read, if any: a message sent meanwhile waits for them. */
 let reading: Promise<void> | null = null;
