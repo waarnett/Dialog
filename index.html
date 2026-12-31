@@ -8468,7 +8468,7 @@ ${text}`;
             if (c !== null && c !== void 0 && c !== false) el.append(c);
           return el;
         }
-        var VERSION = "2.42";
+        var VERSION = "2.43.1";
         var els = {
           transcript: byId("transcript"),
           sessionCost: byId("session-cost"),
@@ -9705,7 +9705,8 @@ ${text}`;
           const controller = new AbortController();
           busy.set(seat.id, {
             entryId: entry.id,
-            controller
+            controller,
+            woken: Boolean(wake && !group.privateWith)
           });
           tickWaiting();
           renderTranscript();
@@ -9777,9 +9778,10 @@ ${text}`;
             };
             busy.delete(seat.id);
             if (wake && session.entries.includes(entry)) {
-              if (!isOnRecord(entry)) session.entries = session.entries.filter((x) => x !==
-                wake);
-              else if (seatById(seat.id)?.asleep) session.entries.push(stageEntry({
+              if (!isOnRecord(entry)) {
+                session.entries = session.entries.filter((x) => x !== wake);
+                if (!group.privateWith) recordAsleep(seat.id, true);
+              } else if (seatById(seat.id)?.asleep) session.entries.push(stageEntry({
                 text: sleepsLine(seat.name),
                 ...group
               }, settings.humanName, ( /* @__PURE__ */ new Date()).toISOString()));
@@ -10722,6 +10724,7 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
           if (!seat) return;
           if (asleep) seat.asleep = true;
           else delete seat.asleep;
+          if (busy.get(id)?.woken) recordAsleep(id, asleep);
           persist();
           const old = seatControls.get(id)?.card;
           const fresh = seatCard(seat);
@@ -10731,6 +10734,13 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
           seatControls.get(id)?.sleep.focus();
           updateSeatStatus();
           updateComposerState();
+        }
+
+        function recordAsleep(id, asleep) {
+          const seat = session.cast?.seats.find((s) => s.id === id);
+          if (!seat) return;
+          if (asleep) seat.asleep = true;
+          else delete seat.asleep;
         }
 
         function moveAmongAwake(id, step) {
@@ -10849,7 +10859,6 @@ OK reads it as ${names}. Cancel sends your message as you wrote it.`)) {
             }
             c.stop.hidden = !speakingNow;
             if (c.remove) c.remove.disabled = speakingNow;
-            c.sleep.disabled = speakingNow;
             c.card.classList.toggle("speaking", speakingNow);
             if (c.cost) {
               const spent = seatCost(seat.id);

@@ -125,9 +125,10 @@ let keyInfo: KeyInfo | null = null;
 let keyInfoFailed = false;
 /**
  * The replies arriving now, by seat. Usually one seat speaks at a time; in an independent
- * round ("…independently, team") all of them speak at once.
+ * round ("…independently, team") all of them speak at once. `woken`: the seat was asleep, and
+ * a line everyone sees says it woke for this reply.
  */
-const busy = new Map<string, { entryId: string; controller: AbortController }>();
+const busy = new Map<string, { entryId: string; controller: AbortController; woken: boolean }>();
 /**
  * A round in progress ("…, team", or a list of names): every participant speaking once,
  * one after another, or (`parallel`, for an independent round) all at once.
@@ -177,7 +178,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
  * Dialog's version, shown on the welcome screen and in Settings. The second number goes up
  * with each release; between releases a third counts the changes made since (dropped on release).
  */
-const VERSION = "2.42";
+const VERSION = "2.43.1";
 
 const els = {
   transcript: byId("transcript"),
@@ -1457,7 +1458,7 @@ async function speak(
   };
   session.entries.push(entry);
   const controller = new AbortController();
-  busy.set(seat.id, { entryId: entry.id, controller });
+  busy.set(seat.id, { entryId: entry.id, controller, woken: Boolean(wake && !group.privateWith) });
   tickWaiting();
   renderTranscript(); // to the new reply only if you haven't scrolled back
   updateSaveButton(); // a reply has begun: no more Restore…
@@ -1530,7 +1531,10 @@ async function speak(
     busy.delete(seat.id);
     // Woken for this reply: back to sleep. A reply that never came never woke it (still here, unless the conversation was cleared).
     if (wake && session.entries.includes(entry)) {
-      if (!isOnRecord(entry)) session.entries = session.entries.filter((x) => x !== wake);
+      if (!isOnRecord(entry)) {
+        session.entries = session.entries.filter((x) => x !== wake);
+        if (!group.privateWith) recordAsleep(seat.id, true); // if you've woken it meanwhile, that is news after all
+      }
       else if (seatById(seat.id)?.asleep) session.entries.push(stageEntry({ text: sleepsLine(seat.name), ...group }, settings.humanName, new Date().toISOString()));
     }
     persist();
@@ -2436,13 +2440,16 @@ function arrangeSeatCards(): void {
 
 /**
  * Put a participant to sleep or wake it. A sleeping participant keeps its place in the
- * order, so waking it puts its card back where it was.
+ * order, so waking it puts its card back where it was. A reply it is giving goes on
+ * regardless: the change counts from the next turn.
  */
 function setAsleep(id: string, asleep: boolean): void {
   const seat = seatById(id);
   if (!seat) return;
   if (asleep) seat.asleep = true;
   else delete seat.asleep;
+  // Woken for the reply it is giving, it has its line already; if it's to sleep again, that line comes after the reply.
+  if (busy.get(id)?.woken) recordAsleep(id, asleep);
   persist();
   const old = seatControls.get(id)?.card;
   const fresh = seatCard(seat);
@@ -2452,6 +2459,14 @@ function setAsleep(id: string, asleep: boolean): void {
   seatControls.get(id)?.sleep.focus(); // the box was redrawn; keep the keyboard on it
   updateSeatStatus();
   updateComposerState(); // who Return or "team" would ask may have changed
+}
+
+/** Set whether the conversation's record has a participant asleep, so that no line reports it. */
+function recordAsleep(id: string, asleep: boolean): void {
+  const seat = session.cast?.seats.find((s) => s.id === id);
+  if (!seat) return;
+  if (asleep) seat.asleep = true;
+  else delete seat.asleep;
 }
 
 /** ↑ or ↓ on a card's handle: swap places with the next awake participant above or below. */
@@ -2577,7 +2592,6 @@ function updateSeatStatus(): void {
     }
     c.stop.hidden = !speakingNow;
     if (c.remove) c.remove.disabled = speakingNow;
-    c.sleep.disabled = speakingNow; // its card mustn't fold or unfold mid-reply
     c.card.classList.toggle("speaking", speakingNow);
     if (c.cost) {
       const spent = seatCost(seat.id);

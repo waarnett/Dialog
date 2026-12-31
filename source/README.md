@@ -113,7 +113,10 @@ Each participant (a "seat") has a card on the right:
 - **Sleep** benches the participant without removing it. Its card folds up and moves to the
   end of the list. A sleeping participant sits out "team" rounds and isn't the one Return
   asks by default, but still replies when you name it: it wakes for that one reply and goes
-  back to sleep after it. Untick Sleep and it returns to its place.
+  back to sleep after it. Untick Sleep and it returns to its place. You can tick or untick it
+  at any time, even while that participant is speaking: its reply goes on to the end, and the
+  change counts from the next turn. In a round taken in turn, one you put to sleep before its
+  turn comes is skipped; one you wake joins from the next round.
 - **Speak** asks the participant to reply now; **Stop** ends its reply early. While it
   speaks, its card is outlined.
 - **⠿** (left of the name) moves the card: drag it, or click it and press ↑ or ↓. The order

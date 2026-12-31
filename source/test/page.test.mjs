@@ -1956,7 +1956,7 @@ test("Sleep: the card folds to the end and sits out “team” rounds; names at 
   assert.equal(chatCalls.at(-1).session_id, "dialog-A");
   const stopBtn = card("Claude").querySelector("button.danger");
   assert.equal(stopBtn.hidden, false);
-  assert.equal(sleepBox("Claude").disabled, true, "can't fold or unfold mid-reply");
+  assert.equal(sleepBox("Claude").disabled, false, "can be woken mid-reply");
   stopBtn.click();
   await until(() => notBusy() && !card("Claude").classList.contains("speaking"), "stopped");
   assert.equal(stopBtn.hidden, true);
@@ -3327,6 +3327,89 @@ test("stage directions: changes show in the conversation in their own style, wit
   assert.match(page, /class="turn stage"/);
   assert.match(page, /Grok leaves the conversation\./);
   assert.match(squash(page), /<details class="line"><summary>\(Bill changes the house rules\.\)<\/summary>/);
+
+  await sleep(20);
+  assert.deepEqual(errors.map(String), [], "no script errors");
+});
+
+test("Sleep can be ticked or unticked while a participant speaks: its reply goes on, and the change counts from the next turn", async () => {
+  const { w, d, chatCalls, replies, errors } = makeHarness();
+  const $ = (sel) => d.querySelector(sel);
+  const $$ = (sel) => [...d.querySelectorAll(sel)];
+  const notBusy = () => $$(".seat").every((c) => !c.classList.contains("speaking")) && $$(".seat .speak").every((b) => !b.disabled);
+  const ask = (t) => {
+    $("#composer-text").value = t;
+    $("#composer-text").dispatchEvent(new w.Event("input", { bubbles: true }));
+    $("#composer-text").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  };
+  const card = (name) => $$(".seat").find((c) => (c.querySelector(".seat-head input[type=text]")?.value ?? c.querySelector(".seat-name")?.textContent) === name);
+  const sleepBox = (name) => card(name).querySelector("label.sleep input");
+  const folded = (name) => card(name).classList.contains("asleep");
+  /** The conversation from an entry on: who spoke and what they said, or the stage direction. */
+  const play = (from) => $$("#transcript .entry").slice(from).map((e) => (e.classList.contains("stage") ? "" : `${e.querySelector(".who").textContent}: `) + e.querySelector(".body").textContent.trim());
+  const count = () => $$("#transcript .entry").length;
+  const reply = (...pieces) => ({ pieces, pause: true, cost: 0.001 });
+  const speaking = (name, text) => until(() => card(name).classList.contains("speaking") && $$("#transcript .entry").some((e) => e.textContent.includes(text)), `${name} speaking`);
+  await until(() => $$(".seat").length === 2, "seats");
+  const WAKES = "(Claude wakes and reviews the entire conversation so far.)";
+  const SLEEPS = "(Claude goes to sleep.)";
+
+  // Put to sleep while it speaks: the card folds, with Stop still on it, and the reply is finished.
+  replies.push(reply("One ", "two ", "three ", "four."));
+  ask("Hello, Claude");
+  await speaking("Claude", "One");
+  sleepBox("Claude").click();
+  assert.ok(folded("Claude") && card("Claude").classList.contains("speaking"));
+  assert.equal(card("Claude").querySelector("button.danger").hidden, false, "Stop is still there");
+  assert.equal(d.activeElement, sleepBox("Claude"));
+  await until(notBusy, "the whole reply");
+  assert.deepEqual(play(0), ["Bill: Hello, Claude", "Claude: One two three four.", SLEEPS]);
+
+  // Second thoughts, both during the same reply: no line is left.
+  let from = count();
+  replies.push(reply("Aye ", "aye ", "aye."));
+  ask("And you, Grok");
+  await speaking("Grok", "Aye");
+  sleepBox("Grok").click();
+  sleepBox("Grok").click();
+  await until(notBusy, "Grok's reply");
+  assert.deepEqual(play(from), ["Bill: And you, Grok", "Grok: Aye aye aye."]);
+
+  // Woken by name for a reply, and then for good while it gives it: awake already, so no second line.
+  from = count();
+  replies.push(reply("Still ", "here ", "now."));
+  ask("Are you there, Claude");
+  await speaking("Claude", "Still");
+  sleepBox("Claude").click();
+  assert.ok(!folded("Claude") && card("Claude").classList.contains("speaking"));
+  assert.equal(card("Claude").querySelector(".speak").hidden, true);
+  await until(notBusy, "Claude's reply");
+  assert.deepEqual(play(from), ["Bill: Are you there, Claude", WAKES, "Claude: Still here now."]);
+
+  // In a round, one put to sleep before its turn is skipped; the one speaking finishes.
+  from = count();
+  const calls = chatCalls.length;
+  replies.push(reply("Round ", "and ", "round."));
+  ask("Thoughts, team");
+  await speaking("Grok", "Round");
+  sleepBox("Claude").click();
+  sleepBox("Grok").click();
+  await until(notBusy, "the round");
+  assert.equal(chatCalls.length, calls + 1, "Claude wasn't asked");
+  assert.deepEqual(play(from).slice(0, 2), ["Bill: Thoughts, team", "Grok: Round and round."]);
+  assert.deepEqual(play(from).slice(2).sort(), [SLEEPS, "(Grok goes to sleep.)"]);
+
+  // Woken by name, then for good, but stopped before a word arrived: the one line left is that it woke.
+  from = count();
+  replies.push({ wait: 1000, pieces: ["Never"], slow: true });
+  ask("Once more, Claude");
+  await until(() => card("Claude").classList.contains("speaking"), "Claude asked");
+  sleepBox("Claude").click();
+  [...card("Claude").querySelectorAll("button")].find((b) => b.textContent === "Stop").click();
+  await until(notBusy, "stopped");
+  assert.equal(play(from).filter((l) => l === WAKES).length, 1);
+  assert.equal(play(from).at(-1), WAKES);
+  assert.ok(!folded("Claude"));
 
   await sleep(20);
   assert.deepEqual(errors.map(String), [], "no script errors");
